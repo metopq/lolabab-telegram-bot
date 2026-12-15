@@ -15,15 +15,23 @@ body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--bg);
   background-image:
     linear-gradient(180deg, rgba(13, 10, 26, 0.54) 0%, rgba(16, 11, 32, 0.72) 55%, rgba(10, 8, 20, 0.88) 100%),
     url('/bg-lounge.jpg');
   background-position: center center;
   background-size: cover;
   background-repeat: no-repeat;
-  background-attachment: fixed;
-  color: var(--text);
-  min-height: 100vh;
+  pointer-events: none;
 }
 
 .app-shell {
