@@ -129,6 +129,8 @@ export function createTelegramBot(
       { command: 'invite', description: 'Invite friends (+250 tokens & 20% bonus)' },
       { command: 'status', description: 'View balance, persona & language' },
       { command: 'daily', description: 'Claim daily tokens (+50)' },
+      { command: 'dare', description: 'Play Truth or Dare (150 tokens)' },
+      { command: 'compliment', description: 'Get a flirty compliment (120 tokens)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
       { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
       { command: 'memory', description: 'View or add saved AI memories' },
@@ -463,6 +465,54 @@ export function createTelegramBot(
       `🧠 *What ${persona.name} remembers about you*\n💖 Bond Points: *${bond}*\n\n${list}`,
       { parse_mode: 'Markdown' }
     );
+  });
+
+  bot.command('dare', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 Out of tokens! Tap /plans to top up.');
+      return;
+    }
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.replyWithChatAction('typing');
+    const memories = db.getAllUserMemories(ctx.from.id, 10).map((m) => m.fact);
+    const { reply } = await ai.generateReply(
+      persona,
+      [],
+      '(Give me a bold, flirty, fun 18+ Truth or Dare challenge in 1 short sentence!)',
+      ctx.from.first_name,
+      user.language || 'en',
+      memories,
+      db.getBondPoints(ctx.from.id, persona.id),
+      user.persona_mood || 'flirty'
+    );
+    db.deductTokens(ctx.from.id, 150);
+    await ctx.reply(`🎲 ${reply}`);
+  });
+
+  bot.command('compliment', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 Out of tokens! Tap /plans to top up.');
+      return;
+    }
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.replyWithChatAction('typing');
+    const memories = db.getAllUserMemories(ctx.from.id, 10).map((m) => m.fact);
+    const { reply } = await ai.generateReply(
+      persona,
+      [],
+      '(Give me an irresistible, personal, flirty compliment in 1 short sentence!)',
+      ctx.from.first_name,
+      user.language || 'en',
+      memories,
+      db.getBondPoints(ctx.from.id, persona.id),
+      'flirty'
+    );
+    db.deductTokens(ctx.from.id, 120);
+    await ctx.reply(`💋 ${reply}`);
   });
 
   bot.command('help', async (ctx) => {

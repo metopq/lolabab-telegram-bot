@@ -112,8 +112,8 @@ export class AiPersonaService {
       const finalReply = this.clampToShortReply(rawReply, 30);
 
       const tokensUsed = Math.max(
-        80,
-        Math.ceil((userMessage.length + finalReply.length) / 2) + 65
+        100,
+        Math.ceil((userMessage.length + finalReply.length) / 2) + 80
       );
 
       return { reply: finalReply, tokensUsed };
