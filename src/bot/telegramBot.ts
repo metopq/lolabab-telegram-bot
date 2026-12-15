@@ -59,6 +59,10 @@ const BOT_STRINGS: Record<string, { welcome: string; pickPersona: string; verifi
   },
 };
 
+function escapeMd(text: string): string {
+  return text.replace(/[_*`\[]/g, '\\$&');
+}
+
 export function createTelegramBot(
   config: BotConfig,
   db: AppDatabase,
@@ -141,13 +145,10 @@ export function createTelegramBot(
       kb.text(`${icon} ${p.name}`, `select_persona:${p.id}`);
       if (idx % 2 === 1) kb.row();
     });
-    bot.catch((err) => {
-    console.error('[Bot] Unhandled grammY error:', err.error);
-  });
-
-  if (hasHttpsWebApp && config.webAppUrl) {
+    if (hasHttpsWebApp && config.webAppUrl) {
       kb.row().webApp('✨ Open Mini App Discovery', config.webAppUrl);
     }
+    kb.row().text('🌍 Change Language', 'open_lang');
     return kb;
   }
 
@@ -194,7 +195,7 @@ export function createTelegramBot(
     const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
     if (!user.language_selected) {
       await ctx.reply(
-        `🌍 *Welcome, ${ctx.from.first_name}!* Please choose your language first:\n_(Elige tu idioma • Выбери язык • भाषा चुनें • Sprache wählen • اختر لغتك)_`,
+        `🌍 *Welcome, ${escapeMd(ctx.from.first_name)}!* Please choose your language first:\n_(Elige tu idioma • Выбери язык • भाषा चुनें • Sprache wählen • اختر لغتك)_`,
         {
           parse_mode: 'Markdown',
           reply_markup: buildLanguageKeyboard(),
@@ -205,7 +206,7 @@ export function createTelegramBot(
 
     const tBot = BOT_STRINGS[user.language || 'en'] || BOT_STRINGS.en;
     const lines = [
-      tBot.welcome.replace('{name}', ctx.from.first_name),
+      tBot.welcome.replace('{name}', escapeMd(ctx.from.first_name)),
       ``,
       tBot.pickPersona,
       `_(All profiles are clearly labeled 18+ AI personas for fun, non-explicit chat.)_`,
