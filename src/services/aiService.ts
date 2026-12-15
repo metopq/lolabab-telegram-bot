@@ -270,7 +270,8 @@ export class AiPersonaService {
         model: provider.model,
         messages,
         temperature: 0.9,
-        max_tokens: 120,
+        max_tokens: 500,
+        ...(provider.name === 'Groq' ? { reasoning_effort: 'low' } : {}),
       }),
       signal: AbortSignal.timeout(10000),
     });
