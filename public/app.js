@@ -617,7 +617,7 @@ function applyTranslations() {
 const sharedAudio = new Audio();
 let activeAudioUrl = null;
 
-async function speakText(text, persona, onEnd) {
+async function speakText(text, persona, onEnd, preloadedAudioBase64 = null) {
   sharedAudio.pause();
   if (activeAudioUrl) {
     URL.revokeObjectURL(activeAudioUrl);
@@ -627,21 +627,28 @@ async function speakText(text, persona, onEnd) {
 
   const style = document.getElementById('voiceStyleSelect')?.value || 'sultry';
   try {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-telegram-init-data': initData,
-      },
-      body: JSON.stringify({
-        text,
-        personaId: persona?.id,
-        style,
-      }),
-    });
-    if (!res.ok) throw new Error('TTS request failed');
-
-    const blob = await res.blob();
+    let blob;
+    if (preloadedAudioBase64) {
+      const bin = atob(preloadedAudioBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blob = new Blob([bytes], { type: 'audio/mpeg' });
+    } else {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-telegram-init-data': initData,
+        },
+        body: JSON.stringify({
+          text,
+          personaId: persona?.id,
+          style,
+        }),
+      });
+      if (!res.ok) throw new Error('TTS request failed');
+      blob = await res.blob();
+    }
     const url = URL.createObjectURL(blob);
     activeAudioUrl = url;
     sharedAudio.src = url;
@@ -1057,9 +1064,10 @@ async function sendVoicePromptText(spoken) {
   voiceOrbWrap.classList.add('active');
 
   try {
+    const style = document.getElementById('voiceStyleSelect')?.value || 'sultry';
     const res = await api('/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ personaId: persona.id, message: spoken, isVoice: true }),
+      body: JSON.stringify({ personaId: persona.id, message: spoken, isVoice: true, style }),
     });
     updateQuotaUI(res.tokenBalance);
     chatMessages.insertAdjacentHTML('beforeend', `<div class="bubble user">${escapeHtml(spoken)}</div>`);
@@ -1075,7 +1083,7 @@ async function sendVoicePromptText(spoken) {
         voiceOrbWrap.classList.remove('active');
         voiceStatus.textContent = 'Tap Mic or a quick prompt to talk';
       }
-    });
+    }, res.audioBase64 || null);
   } catch (err) {
     voiceStatus.textContent = err.message;
     stopLiveCall();
@@ -1139,9 +1147,10 @@ async function startLiveAudioVadTurn() {
       reader.onloadend = async () => {
         const base64 = String(reader.result).split(',')[1] || '';
         try {
+          const style = document.getElementById('voiceStyleSelect')?.value || 'sultry';
           const res = await api('/api/voice-chat', {
             method: 'POST',
-            body: JSON.stringify({ personaId: persona.id, audioBase64: base64, mimeType }),
+            body: JSON.stringify({ personaId: persona.id, audioBase64: base64, mimeType, style }),
           });
           updateQuotaUI(res.tokenBalance);
           const userLabel = res.transcript && res.transcript !== '(Voice message)' ? res.transcript : '🎙️ Voice message';
@@ -1156,7 +1165,7 @@ async function startLiveAudioVadTurn() {
               voiceOrbWrap.classList.remove('active');
               voiceStatus.textContent = 'Paused. Tap Start Live Talk to resume.';
             }
-          });
+          }, res.audioBase64 || null);
         } catch (err) {
           voiceOrbWrap.classList.remove('active');
           voiceStatus.textContent = err.message;
@@ -1190,12 +1199,12 @@ async function startLiveAudioVadTurn() {
         const rms = Math.sqrt(sum / data.length);
         const elapsed = Date.now() - startedAt;
 
-        if (rms > 0.025) {
+        if (rms > 0.02) {
           heardSpeech = true;
           silenceStart = 0;
         } else if (heardSpeech) {
           if (!silenceStart) silenceStart = Date.now();
-          if (Date.now() - silenceStart >= 1300) {
+          if (Date.now() - silenceStart >= 750) {
             try { mediaRecorder.stop(); } catch {}
           }
         }

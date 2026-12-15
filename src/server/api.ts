@@ -457,11 +457,29 @@ export function createApiServer(
     db.recordMessage(user.telegram_id, persona.id, 'user', message);
     db.recordMessage(user.telegram_id, persona.id, 'assistant', reply);
 
+    let audioBase64: string | undefined;
+    if (isVoice && db.isUserVip(user.telegram_id)) {
+      const voiceStyle = (String(req.body?.style ?? 'sultry') as VoiceStyle) || 'sultry';
+      try {
+        const mp3 = await tts.synthesizeMp3(
+          reply,
+          persona.gender,
+          user.language || 'en',
+          voiceStyle,
+          persona.id
+        );
+        audioBase64 = mp3.toString('base64');
+      } catch (ttsErr) {
+        console.warn('[Chat Voice] Inline TTS failed:', ttsErr);
+      }
+    }
+
     res.json({
       reply,
-      tokensUsed,
+      tokensUsed: actualTokensUsed,
       tokenBalance,
       bondPoints,
+      audioBase64,
     });
   });
 
@@ -510,10 +528,26 @@ export function createApiServer(
     db.recordMessage(user.telegram_id, persona.id, 'user', result.transcript);
     db.recordMessage(user.telegram_id, persona.id, 'assistant', result.reply);
 
+    const voiceStyle = (String(req.body?.style ?? 'sultry') as VoiceStyle) || 'sultry';
+    let replyAudioBase64: string | undefined;
+    try {
+      const mp3 = await tts.synthesizeMp3(
+        result.reply,
+        persona.gender,
+        user.language || 'en',
+        voiceStyle,
+        persona.id
+      );
+      replyAudioBase64 = mp3.toString('base64');
+    } catch (ttsErr) {
+      console.warn('[Voice Chat] Inline TTS failed:', ttsErr);
+    }
+
     res.json({
       transcript: result.transcript,
       reply: result.reply,
       tokenBalance,
+      audioBase64: replyAudioBase64,
     });
   });
 

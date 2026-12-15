@@ -207,13 +207,12 @@ export class NeuralTtsService {
 
     if (this.geminiClient) {
       try {
-        const mp3 = await this.tryGeminiVoice(
-          cleanText,
-          gender,
-          language,
-          style,
-          personaId
-        );
+        const mp3 = await Promise.race([
+          this.tryGeminiVoice(cleanText, gender, language, style, personaId),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Gemini TTS timeout')), 5500)
+          ),
+        ]);
         return saveCache(mp3);
       } catch (err) {
         console.warn('[TTS] Gemini neural voice failed, falling back to Edge TTS:', err);

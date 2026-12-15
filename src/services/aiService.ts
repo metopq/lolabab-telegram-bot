@@ -321,6 +321,24 @@ export class AiPersonaService {
     language = 'en'
   ): Promise<{ transcript: string; reply: string; tokensUsed: number }> {
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
+
+    // Fast path: Groq Whisper (~300ms) -> multi-provider reply (~400ms) for real-time voice
+    if (process.env.GROQ_API_KEY?.trim()) {
+      try {
+        const transcriptText = await this.transcribeWithGroqWhisper(audioBase64, mimeType, language);
+        if (transcriptText) {
+          const res = await this.generateReply(persona, history, transcriptText, userName, language);
+          return {
+            transcript: transcriptText,
+            reply: res.reply,
+            tokensUsed: 50,
+          };
+        }
+      } catch (err) {
+        console.warn('[AI] Groq Whisper fast path failed, trying Gemini audio:', err);
+      }
+    }
+
     const geminiClients = [this.client, this.secondaryGeminiClient].filter(
       (c): c is GoogleGenAI => c !== null
     );
