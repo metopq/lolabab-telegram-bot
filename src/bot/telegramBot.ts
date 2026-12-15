@@ -171,11 +171,9 @@ export function createTelegramBot(
       ``,
       `🪙 *Token Balance:* ${user.token_balance.toLocaleString()} tokens`,
       referralApplied ? `🎁 *Referral bonus unlocked:* +10 bonus messages & +2,500 tokens! 🎉` : '',
-      user.age_verified
-        ? tBot.verifiedChat
-            .replace('{persona}', activePersona.name)
-            .replace('{vibe}', activePersona.vibe)
-        : tBot.needVerify,
+      tBot.verifiedChat
+        .replace('{persona}', activePersona.name)
+        .replace('{vibe}', activePersona.vibe),
     ].filter(Boolean);
 
     await ctx.reply(lines.join('\n'), {
@@ -484,14 +482,6 @@ export function createTelegramBot(
     if (text.startsWith('/')) return;
 
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
-    if (!user.age_verified) {
-      await ctx.reply(
-        '🔞 Please verify that you are 18+ first using `/verify YYYY-MM-DD` (for example `/verify 2000-05-14`) or via the Mini App.',
-        { parse_mode: 'Markdown' }
-      );
-      return;
-    }
-
     const safety = checkMessageSafety(text);
     if (!safety.allowed) {
       await ctx.reply(`⚠️ ${safety.reason}`);
@@ -552,14 +542,6 @@ export function createTelegramBot(
   bot.on('message:voice', async (ctx) => {
     if (!ctx.from) return;
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
-    if (!user.age_verified) {
-      await ctx.reply(
-        '🔞 Please verify that you are 18+ first using `/verify YYYY-MM-DD`.',
-        { parse_mode: 'Markdown' }
-      );
-      return;
-    }
-
     if (!db.hasTokenBalance(ctx.from.id)) {
       await ctx.reply(
         '🪙 You are out of AI tokens! Tap /plans to top up or /invite friends for +2,500 free tokens each.'

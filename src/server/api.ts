@@ -277,11 +277,6 @@ export function createApiServer(
 
   app.post('/api/chat', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
-    if (!user.age_verified) {
-      res.status(403).json({ error: '18+ age verification required before chatting.' });
-      return;
-    }
-
     const message = String(req.body?.message ?? '');
     const personaId = String(req.body?.personaId ?? user.active_persona_id);
     const persona = getPersonaById(personaId);
@@ -336,11 +331,6 @@ export function createApiServer(
 
   app.post('/api/voice-chat', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
-    if (!user.age_verified) {
-      res.status(403).json({ error: '18+ age verification required before chatting.' });
-      return;
-    }
-
     const audioBase64 = String(req.body?.audioBase64 ?? '');
     const mimeType = String(req.body?.mimeType ?? 'audio/webm');
     const personaId = String(req.body?.personaId ?? user.active_persona_id);

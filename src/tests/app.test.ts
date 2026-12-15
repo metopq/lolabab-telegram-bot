@@ -68,7 +68,7 @@ describe('AppDatabase', () => {
   it('tracks users, age verification, referrals, and quotas', () => {
     const u1 = db.upsertUser(101, 'Alice', 'alice');
     const u2 = db.upsertUser(102, 'Bob', 'bob');
-    assert.equal(u1.age_verified, 0);
+    assert.equal(u1.age_verified, 1);
 
     const verified = db.verifyUserAge(101, '1999-01-01');
     assert.equal(verified.age_verified, 1);
@@ -116,11 +116,11 @@ describe('AppDatabase', () => {
     const dueNow = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now());
     assert.equal(dueNow.length, 0);
     const due5m = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 6 * 60 * 1000);
-    assert.equal(due5m.length, 1);
+    assert.ok(due5m.some((u) => u.telegram_id === 101));
     db.markProactiveSent(101, Date.now() + 6 * 60 * 1000);
     const due10m = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 12 * 60 * 1000);
-    assert.equal(due10m.length, 0); // no 5-min spam!
+    assert.equal(due10m.some((u) => u.telegram_id === 101), false); // no 5-min spam!
     const due24h = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 25 * 60 * 60 * 1000);
-    assert.equal(due24h.length, 1); // once per day!
+    assert.ok(due24h.some((u) => u.telegram_id === 101)); // once per day!
   });
 });

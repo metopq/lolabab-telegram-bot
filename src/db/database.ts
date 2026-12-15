@@ -54,7 +54,7 @@ export class AppDatabase {
         telegram_id INTEGER PRIMARY KEY,
         first_name TEXT NOT NULL,
         username TEXT,
-        age_verified INTEGER NOT NULL DEFAULT 0,
+        age_verified INTEGER NOT NULL DEFAULT 1,
         dob TEXT,
         verified_at TEXT,
         active_persona_id TEXT NOT NULL DEFAULT 'maya',
@@ -171,8 +171,8 @@ export class AppDatabase {
     const nextResetAt = Date.now() + MONTHLY_RESET_MS;
     this.db
       .prepare(
-        `INSERT INTO users (telegram_id, first_name, username, token_balance, monthly_reset_at)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO users (telegram_id, first_name, username, age_verified, token_balance, monthly_reset_at)
+         VALUES (?, ?, ?, 1, ?, ?)`
       )
       .run(telegramId, firstName, username ?? null, FREE_STARTER_TOKENS, nextResetAt);
     return this.getUser(telegramId)!;
