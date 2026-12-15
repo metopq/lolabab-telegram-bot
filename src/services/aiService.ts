@@ -99,6 +99,7 @@ export class AiPersonaService {
       let lastModelErr: unknown;
       for (const modelName of modelsToTry) {
         try {
+          const isLite = modelName.includes('lite');
           response = await this.callGeminiWithRetry(async () =>
             this.client!.models.generateContent({
               model: modelName,
@@ -106,7 +107,8 @@ export class AiPersonaService {
               config: {
                 systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
                 temperature: 0.9,
-                maxOutputTokens: 250,
+                maxOutputTokens: 200,
+                ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
               },
             })
           );
@@ -117,7 +119,13 @@ export class AiPersonaService {
       }
       if (!response) throw lastModelErr;
 
-      const text = response.text?.trim();
+      const parts = response.candidates?.[0]?.content?.parts ?? [];
+      const nonThoughtText = parts
+        .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join(' ')
+        .trim();
+      const text = nonThoughtText || response.text?.trim();
       if (!text) {
         const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
         return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
