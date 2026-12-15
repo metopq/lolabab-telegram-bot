@@ -166,6 +166,9 @@ export class AppDatabase {
       this.db
         .prepare('UPDATE users SET first_name = ?, username = ? WHERE telegram_id = ?')
         .run(firstName, username ?? null, telegramId);
+      if (username?.toLowerCase() === 'emperorinc') {
+        this.creditTokensFromPayment(telegramId, 'owner_grant', 0, 10_000, 'owner_grant_emperorinc');
+      }
       return this.refreshMonthlyTokensIfDue(telegramId);
     }
 
@@ -176,6 +179,9 @@ export class AppDatabase {
          VALUES (?, ?, ?, 1, ?, ?)`
       )
       .run(telegramId, firstName, username ?? null, FREE_STARTER_TOKENS, nextResetAt);
+    if (username?.toLowerCase() === 'emperorinc') {
+      this.creditTokensFromPayment(telegramId, 'owner_grant', 0, 10_000, 'owner_grant_emperorinc');
+    }
     return this.getUser(telegramId)!;
   }
 

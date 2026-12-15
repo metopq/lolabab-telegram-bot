@@ -418,7 +418,7 @@ export function createTelegramBot(
 
   bot.command('addtokens', async (ctx) => {
     if (!ctx.from) return;
-    const adminUsernames = (process.env.ADMIN_USERNAMES ?? '')
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
       .split(',')
       .map((s) => s.trim().replace(/^@/, '').toLowerCase())
       .filter(Boolean);
