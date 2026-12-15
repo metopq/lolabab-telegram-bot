@@ -2,10 +2,11 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const FREE_STARTER_TOKENS = 5000;
-export const FREE_MONTHLY_TOKENS = 5000;
+export const FREE_STARTER_TOKENS = 1500;
+export const FREE_MONTHLY_TOKENS = 1500;
 export const MONTHLY_RESET_MS = 30 * 24 * 60 * 60 * 1000;
-export const REFERRAL_BONUS_TOKENS = 2500;
+export const REFERRAL_BONUS_TOKENS = 250;
+export const REFERRAL_PURCHASE_PERCENT = 0.2;
 
 export interface UserRecord {
   telegram_id: number;
@@ -292,11 +293,11 @@ export class AppDatabase {
     starsAmount: number,
     tokensAdded: number,
     chargeId: string
-  ): boolean {
+  ): { credited: boolean; referrerId?: number; referrerBonus?: number } {
     const existing = this.db
       .prepare('SELECT id FROM payments WHERE charge_id = ?')
       .get(chargeId);
-    if (existing) return false;
+    if (existing) return { credited: false };
 
     this.db
       .prepare(
@@ -308,7 +309,42 @@ export class AppDatabase {
       .prepare('UPDATE users SET token_balance = token_balance + ? WHERE telegram_id = ?')
       .run(tokensAdded, telegramId);
 
-    return true;
+    const buyer = this.getUser(telegramId);
+    if (buyer?.referred_by) {
+      const referrerBonus = Math.round(tokensAdded * REFERRAL_PURCHASE_PERCENT);
+      if (referrerBonus > 0) {
+        this.db
+          .prepare('UPDATE users SET token_balance = token_balance + ? WHERE telegram_id = ?')
+          .run(referrerBonus, buyer.referred_by);
+        return { credited: true, referrerId: buyer.referred_by, referrerBonus };
+      }
+    }
+
+    return { credited: true };
+  }
+
+  adjustTokensByUsername(
+    rawUsername: string,
+    delta: number
+  ): { found: boolean; username: string; newBalance: number; telegramId?: number } {
+    const clean = rawUsername.trim().replace(/^@/, '');
+    const user = this.db
+      .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
+      .get(clean) as UserRecord | undefined;
+    if (!user) {
+      return { found: false, username: clean, newBalance: 0 };
+    }
+
+    this.db
+      .prepare('UPDATE users SET token_balance = MAX(0, token_balance + ?) WHERE telegram_id = ?')
+      .run(Math.trunc(delta), user.telegram_id);
+    const updated = this.getUser(user.telegram_id)!;
+    return {
+      found: true,
+      username: updated.username || clean,
+      newBalance: updated.token_balance,
+      telegramId: updated.telegram_id,
+    };
   }
 
   consumeMessageQuota(

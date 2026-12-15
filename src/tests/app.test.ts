@@ -96,9 +96,25 @@ describe('AppDatabase', () => {
 
     const starter = getPlanById('starter')!;
     assert.ok(TOKEN_PLANS.length >= 3);
-    assert.equal(db.creditTokensFromPayment(101, starter.id, starter.stars, starter.tokens, 'charge_abc'), true);
-    assert.equal(db.creditTokensFromPayment(101, starter.id, starter.stars, starter.tokens, 'charge_abc'), false);
+    const pay1 = db.creditTokensFromPayment(101, starter.id, starter.stars, starter.tokens, 'charge_abc');
+    assert.equal(pay1.credited, true);
+    assert.equal(db.creditTokensFromPayment(101, starter.id, starter.stars, starter.tokens, 'charge_abc').credited, false);
     assert.equal(db.getUser(101)!.token_balance, expectedAfterDeduct + starter.tokens);
+
+    // 20% referral purchase commission when u2 (referred by u1=101) buys a plan
+    const u1Before = db.getUser(101)!.token_balance;
+    const pay2 = db.creditTokensFromPayment(102, starter.id, starter.stars, starter.tokens, 'charge_def');
+    assert.equal(pay2.credited, true);
+    assert.equal(pay2.referrerId, 101);
+    assert.equal(pay2.referrerBonus, Math.round(starter.tokens * 0.2));
+    assert.equal(db.getUser(101)!.token_balance, u1Before + Math.round(starter.tokens * 0.2));
+
+    // Admin adjustTokensByUsername (+ and -)
+    const adjPlus = db.adjustTokensByUsername('@alice', 500);
+    assert.equal(adjPlus.found, true);
+    assert.equal(adjPlus.newBalance, u1Before + Math.round(starter.tokens * 0.2) + 500);
+    const adjMinus = db.adjustTokensByUsername('alice', -200);
+    assert.equal(adjMinus.newBalance, adjPlus.newBalance - 200);
 
     // Monthly 2,000 token refresh when reset timer expires
     const beforeMonthly = db.getUser(101)!;

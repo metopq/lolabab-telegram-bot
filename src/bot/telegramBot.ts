@@ -112,7 +112,7 @@ export function createTelegramBot(
 
   bot.api
     .setMyDescription(
-      'Meet Lolabab (18+) — chat and talk live with unique Girl & Boy AI personas.\n\n• 6 distinct personalities with real-time memory\n• Live Voice Call & Mini App discovery\n• 5,000 free tokens every month + referral rewards\n\nTap Start to pick your persona.'
+      'Meet Lolabab (18+) — chat & talk live with Girl & Boy AI personas.\n\n• 6 distinct personalities with real-time memory\n• Live Voice Call & Mini App discovery\n• 1,500 free tokens every month\n• +250 tokens per invite + 20% bonus when friends buy\n\nTap Start to pick your persona.'
     )
     .catch((err) => console.error('[Bot] Failed to set description:', err));
 
@@ -122,7 +122,7 @@ export function createTelegramBot(
       { command: 'personas', description: 'Browse Girl & Boy AI personas' },
       { command: 'lang', description: 'Switch language (EN/RU/ES/HI/DE/CH/AR)' },
       { command: 'plans', description: 'Get AI token packs (Telegram Stars)' },
-      { command: 'invite', description: 'Invite friends (+2,500 free tokens)' },
+      { command: 'invite', description: 'Invite friends (+250 tokens & 20% bonus)' },
       { command: 'status', description: 'View balance, persona & language' },
       { command: 'daily', description: 'Claim daily streak tokens (+500 to +1,100)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
@@ -186,7 +186,7 @@ export function createTelegramBot(
       `_(All profiles are clearly labeled 18+ AI personas for fun, non-explicit chat.)_`,
       ``,
       `🪙 *Token Balance:* ${user.token_balance.toLocaleString()} tokens`,
-      referralApplied ? `🎁 *Referral bonus unlocked:* +10 bonus messages & +2,500 tokens! 🎉` : '',
+      referralApplied ? `🎁 *Referral bonus unlocked:* +250 free tokens! 🎉` : '',
       tBot.verifiedChat
         .replace('{persona}', activePersona.name)
         .replace('{vibe}', activePersona.vibe),
@@ -255,7 +255,7 @@ export function createTelegramBot(
     ).join('\n');
 
     await ctx.reply(
-      `🔥 *BIG SALE — Up to 60% OFF AI Tokens!*\n\n🪙 Your balance: *${user.token_balance.toLocaleString()} tokens*\n⏳ Next *+5,000 free monthly tokens* in: *${daysLeft}d ${hoursLeft}h*\n\n${packLines}`,
+      `🔥 *BIG SALE — Up to 60% OFF AI Tokens!*\n\n🪙 Your balance: *${user.token_balance.toLocaleString()} tokens*\n⏳ Next *+1,500 free monthly tokens* in: *${daysLeft}d ${hoursLeft}h*\n\n${packLines}`,
       {
         parse_mode: 'Markdown',
         reply_markup: buildPlansKeyboard(),
@@ -279,7 +279,7 @@ export function createTelegramBot(
       .text('🎁 Daily Bonus', 'claim_daily');
 
     await ctx.reply(
-      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +5,000 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
+      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +1,500 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
       { parse_mode: 'Markdown', reply_markup: kb }
     );
   });
@@ -411,7 +411,58 @@ export function createTelegramBot(
 
   bot.command('help', async (ctx) => {
     await ctx.reply(
-      `✨ *Lolabab Commands*\n\n/start — Main menu & Mini App\n/personas — Switch Girl & Boy AI personas\n/lang — Switch language (EN/RU/ES/HI/DE)\n/plans — Token packs (50%–60% OFF Sale)\n/status — View your balance & settings\n/invite — Earn +2,500 free tokens per friend\n/reset — Clear current persona chat history\n\n🎙️ You can also send **voice notes** directly here or use **Live Voice** in the Mini App!`,
+      `✨ *Lolabab Commands*\n\n/start — Main menu & Mini App\n/personas — Switch Girl & Boy AI personas\n/lang — Switch language (EN/RU/ES/HI/DE/CH/AR)\n/plans — Token packs (50%–60% OFF Sale)\n/status — View your balance & settings\n/invite — Earn +250 tokens + 20% of friend purchases\n/reset — Clear current persona chat history\n\n🎙️ You can also send **voice notes** directly here or use **Live Voice** in the Mini App!`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('addtokens', async (ctx) => {
+    if (!ctx.from) return;
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? '')
+      .split(',')
+      .map((s) => s.trim().replace(/^@/, '').toLowerCase())
+      .filter(Boolean);
+    const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+
+    const callerUsername = (ctx.from.username ?? '').toLowerCase();
+    const isAdmin =
+      adminIds.includes(ctx.from.id) ||
+      (callerUsername && adminUsernames.includes(callerUsername));
+
+    if (!isAdmin) {
+      await ctx.reply('⛔ Admin only. Set ADMIN_USERNAMES or ADMIN_TELEGRAM_IDS in environment config.');
+      return;
+    }
+
+    const parts = (ctx.match ?? '').trim().split(/\s+/);
+    if (parts.length < 2) {
+      await ctx.reply('Usage: `/addtokens @username 500` or `/addtokens @username -200`', {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
+
+    const target = parts[0];
+    const delta = Number(parts[1]);
+    if (!Number.isFinite(delta) || delta === 0) {
+      await ctx.reply('Please provide a non-zero number, e.g. `/addtokens @username 500`', {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
+
+    const res = db.adjustTokensByUsername(target, delta);
+    if (!res.found) {
+      await ctx.reply(`User @${res.username} has not started the bot yet.`);
+      return;
+    }
+
+    const sign = delta > 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString();
+    await ctx.reply(
+      `✅ Updated *@${res.username}*: ${sign} tokens.\n🪙 New balance: *${res.newBalance.toLocaleString()} tokens*`,
       { parse_mode: 'Markdown' }
     );
   });
@@ -453,7 +504,7 @@ export function createTelegramBot(
     const count = db.getReferralCount(ctx.from.id);
 
     await ctx.reply(
-      `🚀 *Invite Friends & Earn Free Tokens*\n\nShare your personal link:\n${inviteLink}\n\n• Each friend who joins gives you both *+2,500 tokens & +10 bonus messages*\n• Total friends invited: *${count}*\n• Token balance: *${user.token_balance.toLocaleString()}*`,
+      `🚀 *Invite Friends & Earn Free Tokens*\n\nShare your personal link:\n${inviteLink}\n\n• Each friend who joins gives you both *+250 free tokens*\n• Plus you earn *20% bonus tokens* whenever they buy any token pack!\n• Total friends invited: *${count}*\n• Token balance: *${user.token_balance.toLocaleString()}*`,
       { parse_mode: 'Markdown' }
     );
   });
@@ -504,7 +555,7 @@ export function createTelegramBot(
     if (!plan) return;
 
     db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
-    const credited = db.creditTokensFromPayment(
+    const payRes = db.creditTokensFromPayment(
       ctx.from.id,
       plan.id,
       plan.stars,
@@ -512,11 +563,20 @@ export function createTelegramBot(
       payment.telegram_payment_charge_id
     );
     const user = db.getUser(ctx.from.id)!;
-    if (credited) {
+    if (payRes.credited) {
       await ctx.reply(
         `🎉 Payment received! Added *+${plan.tokens.toLocaleString()} tokens* (${plan.name}).\nNew balance: *${user.token_balance.toLocaleString()} tokens*.`,
         { parse_mode: 'Markdown' }
       );
+      if (payRes.referrerId && payRes.referrerBonus) {
+        await bot.api
+          .sendMessage(
+            payRes.referrerId,
+            `🎁 *20% Referral Bonus!* Your invited friend bought *${plan.name}* — you earned *+${payRes.referrerBonus.toLocaleString()} tokens*!`,
+            { parse_mode: 'Markdown' }
+          )
+          .catch(() => {});
+      }
     }
   });
 

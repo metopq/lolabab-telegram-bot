@@ -92,9 +92,9 @@ export class AiPersonaService {
           model: this.model,
           contents,
           config: {
-            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Keep it 1–2 short, magnetic sentences (MAX 22 WORDS) with a playful hook or question so they want to keep texting.`,
+            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Keep it 1–2 short, complete, magnetic sentences (MAX 28 WORDS) with a playful hook or question so they want to keep texting.`,
             temperature: 0.9,
-            maxOutputTokens: 60,
+            maxOutputTokens: 80,
           },
         })
       );
@@ -109,7 +109,7 @@ export class AiPersonaService {
       const rawReply = safety.allowed
         ? text
         : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
-      const finalReply = this.clampToShortReply(rawReply, 24);
+      const finalReply = this.clampToShortReply(rawReply, 30);
 
       const tokensUsed = Math.max(
         15,
