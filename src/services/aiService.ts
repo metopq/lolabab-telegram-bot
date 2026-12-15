@@ -198,6 +198,44 @@ export class AiPersonaService {
     }
   }
 
+  async generateElenaSongLyrics(
+    userName: string,
+    language = 'en',
+    topic = ''
+  ): Promise<string> {
+    const langName = SUPPORTED_LANGUAGES[language] || 'English';
+    if (!this.client) {
+      return `Barcelona lights are shining low,\nThinking of you, ${userName}, slow and close,\nStay a little longer in the night,\nEverything feels better in your light.`;
+    }
+    try {
+      const response = await this.callGeminiWithRetry(() =>
+        this.client!.models.generateContent({
+          model: this.model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Write a short, romantic, catchy 4-line song verse as Elena Rostova singing to ${userName}${topic ? ` about "${topic}"` : ''}. Reply ONLY with the 4 sung lines in ${langName}. No title, no asterisks, no emojis.`,
+                },
+              ],
+            },
+          ],
+          config: {
+            temperature: 0.92,
+            maxOutputTokens: 100,
+          },
+        })
+      );
+      return (
+        response.text?.replace(/\*+/g, '').trim() ||
+        `Barcelona lights are shining low,\nThinking of you, ${userName}, slow and close.`
+      );
+    } catch {
+      return `Barcelona lights are shining low,\nThinking of you, ${userName}, slow and close.`;
+    }
+  }
+
   async generateProactiveCheckIn(
     persona: Persona,
     history: ChatMessageRecord[],

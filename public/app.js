@@ -798,6 +798,7 @@ function renderChatHeader(rawPersona) {
       </div>
     </div>
     <div style="display:flex;gap:6px;align-items:center;">
+      ${persona.id === 'elena' ? `<button id="elenaSingBtn" class="voice-launch-btn">${currentUser?.isVip ? '🎤 Sing' : '🔒 Sing'}</button>` : ''}
       <button id="openMemoryBtn" class="btn-ghost" title="Saved Memories & Bond">🧠</button>
       <button id="clearChatBtn" class="btn-ghost" title="Clear chat">🧹</button>
       <button id="openVoiceBtn" class="voice-launch-btn">${currentUser?.isVip ? t('liveVoiceBtn') : '🔒 VIP Voice ($5)'}</button>
@@ -805,6 +806,29 @@ function renderChatHeader(rawPersona) {
   `;
   document.getElementById('openMemoryBtn').addEventListener('click', openMemoryModal);
   document.getElementById('openVoiceBtn').addEventListener('click', openVoiceModal);
+  document.getElementById('elenaSingBtn')?.addEventListener('click', async () => {
+    if (!currentUser?.isVip) {
+      switchTab('plans');
+      return;
+    }
+    const btn = document.getElementById('elenaSingBtn');
+    btn.textContent = '🎵 ...';
+    try {
+      const res = await api('/api/elena/sing', { method: 'POST', body: JSON.stringify({}) });
+      updateQuotaUI(res.tokenBalance);
+      appendAssistantBubble(`🎤 ${res.lyrics}`);
+      if (res.audioBase64) {
+        sharedAudio.pause();
+        sharedAudio.src = `data:audio/mpeg;base64,${res.audioBase64}`;
+        await sharedAudio.play();
+      }
+    } catch (err) {
+      chatError.textContent = err.message;
+      chatError.classList.remove('hidden');
+    } finally {
+      btn.textContent = '🎤 Sing';
+    }
+  });
   document.getElementById('clearChatBtn').addEventListener('click', async () => {
     await api('/api/chat/clear', {
       method: 'POST',

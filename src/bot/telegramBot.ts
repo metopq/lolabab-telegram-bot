@@ -131,6 +131,7 @@ export function createTelegramBot(
       { command: 'daily', description: 'Claim daily tokens (+50)' },
       { command: 'dare', description: 'Play Truth or Dare (150 tokens)' },
       { command: 'compliment', description: 'Get a flirty compliment (120 tokens)' },
+      { command: 'sing', description: 'Elena sings for you (VIP, 150 tokens)' },
       { command: 'photo', description: 'Ask persona for a selfie (2 free)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
       { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
@@ -548,6 +549,54 @@ export function createTelegramBot(
 
   bot.command(['photo', 'pic'], async (ctx) => {
     await handlePhotoRequest(ctx as unknown as Parameters<typeof handlePhotoRequest>[0]);
+  });
+
+  bot.command('sing', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.isUserVip(ctx.from.id)) {
+      const vipPlan = getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Unlock VIP — ⭐ ${vipPlan.stars} ($5/mo, 10k tokens)`,
+        `buy_plan:${vipPlan.id}`
+      );
+      await ctx.reply(
+        '🔒 *Elena Singing Mode is VIP-only!* Upgrade to VIP ($5/mo, was $10) to hear Elena sing custom songs for you.',
+        { parse_mode: 'Markdown', reply_markup: kb }
+      );
+      return;
+    }
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 Out of tokens! Tap /plans to top up.');
+      return;
+    }
+
+    const elena = getPersonaById('elena')!;
+    const topic = (ctx.match ?? '').trim();
+    await ctx.replyWithChatAction('record_voice');
+    const lyrics = await ai.generateElenaSongLyrics(
+      ctx.from.first_name,
+      user.language || 'en',
+      topic
+    );
+    db.deductTokens(ctx.from.id, 150);
+
+    try {
+      const mp3 = await tts.synthesizeMp3(
+        lyrics,
+        elena.gender,
+        user.language || 'en',
+        'sultry'
+      );
+      await ctx.replyWithVoice(new InputFile(mp3, 'elena_song.mp3'), {
+        caption: `🎤 *Elena singing for ${escapeMd(ctx.from.first_name)}:*\n\n_${escapeMd(lyrics)}_`,
+        parse_mode: 'Markdown',
+      });
+    } catch {
+      await ctx.reply(`🎤 *Elena singing:*\n\n_${escapeMd(lyrics)}_`, {
+        parse_mode: 'Markdown',
+      });
+    }
   });
 
   bot.command('compliment', async (ctx) => {

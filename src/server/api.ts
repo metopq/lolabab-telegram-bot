@@ -289,6 +289,45 @@ export function createApiServer(
     });
   });
 
+  app.post('/api/elena/sing', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
+    const user = req.tgUser!;
+    if (!db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: 'Elena Singing Mode is VIP-only ($5/mo — 50% OFF).',
+        vipRequired: true,
+      });
+      return;
+    }
+    if (!db.hasTokenBalance(user.telegram_id)) {
+      res.status(402).json({ error: 'Out of tokens! Top up in Plans.' });
+      return;
+    }
+
+    const topic = String(req.body?.topic ?? '').trim();
+    const elena = getPersonaById('elena')!;
+    const lyrics = await ai.generateElenaSongLyrics(
+      user.first_name,
+      user.language || 'en',
+      topic
+    );
+    const tokenBalance = db.deductTokens(user.telegram_id, 150);
+
+    let audioBase64 = '';
+    try {
+      const mp3 = await tts.synthesizeMp3(
+        lyrics,
+        elena.gender,
+        user.language || 'en',
+        'sultry'
+      );
+      audioBase64 = mp3.toString('base64');
+    } catch (err) {
+      console.error('[Sing] TTS error:', err);
+    }
+
+    res.json({ lyrics, audioBase64, tokenBalance });
+  });
+
   app.post('/api/tts', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
     if (!db.isUserVip(user.telegram_id)) {
