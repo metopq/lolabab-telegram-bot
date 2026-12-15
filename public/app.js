@@ -798,7 +798,7 @@ function renderChatHeader(rawPersona) {
       </div>
     </div>
     <div style="display:flex;gap:6px;align-items:center;">
-      ${persona.id === 'elena' ? `<button id="elenaSingBtn" class="voice-launch-btn">${currentUser?.isVip ? '🎤 Sing' : '🔒 Sing'}</button>` : ''}
+      ${persona.id === 'elena' ? `<button id="elenaSingBtn" class="voice-launch-btn">${currentUser?.isVip ? '🎤 Sing' : '🔒 Sing'}</button><button id="elenaDanceBtn" class="voice-launch-btn">${currentUser?.isVip ? '💃 Dance' : '🔒 Dance'}</button>` : ''}
       <button id="openMemoryBtn" class="btn-ghost" title="Saved Memories & Bond">🧠</button>
       <button id="clearChatBtn" class="btn-ghost" title="Clear chat">🧹</button>
       <button id="openVoiceBtn" class="voice-launch-btn">${currentUser?.isVip ? t('liveVoiceBtn') : '🔒 VIP Voice ($5)'}</button>
@@ -806,6 +806,35 @@ function renderChatHeader(rawPersona) {
   `;
   document.getElementById('openMemoryBtn').addEventListener('click', openMemoryModal);
   document.getElementById('openVoiceBtn').addEventListener('click', openVoiceModal);
+  document.getElementById('elenaDanceBtn')?.addEventListener('click', async () => {
+    if (!currentUser?.isVip) {
+      switchTab('plans');
+      return;
+    }
+    const btn = document.getElementById('elenaDanceBtn');
+    btn.textContent = '💃 ...';
+    chatError.classList.add('hidden');
+    try {
+      const res = await api('/api/elena/dance', {
+        method: 'POST',
+        body: JSON.stringify({ style: 'salsa' }),
+      });
+      updateQuotaUI(res.tokenBalance);
+      const vid = document.getElementById('elenaDanceVideo');
+      vid.src = res.videoUrl;
+      document.getElementById('videoOverlay').classList.remove('hidden');
+    } catch (err) {
+      chatError.textContent = err.message;
+      chatError.classList.remove('hidden');
+    } finally {
+      btn.textContent = '💃 Dance';
+    }
+  });
+  document.getElementById('closeVideoBtn')?.addEventListener('click', () => {
+    const vid = document.getElementById('elenaDanceVideo');
+    if (vid) vid.pause();
+    document.getElementById('videoOverlay')?.classList.add('hidden');
+  });
   document.getElementById('elenaSingBtn')?.addEventListener('click', async () => {
     if (!currentUser?.isVip) {
       switchTab('plans');

@@ -6,6 +6,7 @@ import { PERSONAS, getPersonaById } from '../personas/catalog.js';
 import { TOKEN_PLANS, getPlanById } from '../billing/plans.js';
 import { AiPersonaService, SUPPORTED_LANGUAGES } from '../services/aiService.js';
 import { NeuralTtsService, type VoiceStyle } from '../services/ttsService.js';
+import { VideoDanceService } from '../services/videoService.js';
 import { checkMessageSafety, isAtLeast18 } from '../utils/safety.js';
 import { verifyTelegramInitData } from '../utils/telegramAuth.js';
 
@@ -28,6 +29,7 @@ export function createApiServer(
 ): express.Express {
   const app = express();
   const tts = new NeuralTtsService();
+  const videoService = new VideoDanceService();
   app.use(express.json({ limit: '5mb' }));
 
   const publicDir = path.resolve(process.cwd(), 'public');
@@ -287,6 +289,37 @@ export function createApiServer(
       line: reactions[style] || reactions.salsa,
       tokenBalance,
     });
+  });
+
+  app.post('/api/elena/dance', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
+    const user = req.tgUser!;
+    if (!db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: 'Elena Dance Video is VIP-only ($5/mo — 50% OFF).',
+        vipRequired: true,
+      });
+      return;
+    }
+    if (!db.hasTokenBalance(user.telegram_id)) {
+      res.status(402).json({ error: 'Out of tokens! Top up in Plans.' });
+      return;
+    }
+
+    const style = String(req.body?.style ?? 'salsa');
+    const baseUrl = (
+      process.env.WEBAPP_URL ||
+      process.env.RENDER_EXTERNAL_URL ||
+      'https://lolabab-telegram-bot.onrender.com'
+    ).replace(/\/$/, '');
+
+    try {
+      const videoUrl = await videoService.generateElenaDanceVideo(`${baseUrl}/avatars/elena.jpg`, style);
+      const tokenBalance = db.deductTokens(user.telegram_id, 250);
+      res.json({ videoUrl, tokenBalance });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Dance video generation failed.';
+      res.status(502).json({ error: msg });
+    }
   });
 
   app.post('/api/elena/sing', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {

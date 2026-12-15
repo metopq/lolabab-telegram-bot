@@ -6,6 +6,7 @@ import { PERSONAS, getPersonaById } from '../personas/catalog.js';
 import { TOKEN_PLANS, getPlanById } from '../billing/plans.js';
 import { AiPersonaService, SUPPORTED_LANGUAGES } from '../services/aiService.js';
 import { NeuralTtsService } from '../services/ttsService.js';
+import { VideoDanceService } from '../services/videoService.js';
 import { checkMessageSafety, isAtLeast18 } from '../utils/safety.js';
 
 export interface BotConfig {
@@ -70,6 +71,7 @@ export function createTelegramBot(
 ): Bot {
   const bot = new Bot(config.token);
   const tts = new NeuralTtsService();
+  const videoService = new VideoDanceService();
   const seenUpdateIds = new Set<number>();
 
   bot.use(async (ctx, next) => {
@@ -132,6 +134,7 @@ export function createTelegramBot(
       { command: 'dare', description: 'Play Truth or Dare (150 tokens)' },
       { command: 'compliment', description: 'Get a flirty compliment (120 tokens)' },
       { command: 'sing', description: 'Elena sings for you (VIP, 150 tokens)' },
+      { command: 'dance', description: 'Elena dances for you (VIP, 250 tokens)' },
       { command: 'photo', description: 'Ask persona for a selfie (2 free)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
       { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
@@ -549,6 +552,42 @@ export function createTelegramBot(
 
   bot.command(['photo', 'pic'], async (ctx) => {
     await handlePhotoRequest(ctx as unknown as Parameters<typeof handlePhotoRequest>[0]);
+  });
+
+  bot.command('dance', async (ctx) => {
+    if (!ctx.from) return;
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.isUserVip(ctx.from.id)) {
+      const vipPlan = getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Unlock VIP — ⭐ ${vipPlan.stars} ($5/mo, 10k tokens)`,
+        `buy_plan:${vipPlan.id}`
+      );
+      await ctx.reply(
+        '🔒 *Elena Dance Video is VIP-only!* Upgrade to VIP ($5/mo, was $10) to unlock Elena dance videos.',
+        { parse_mode: 'Markdown', reply_markup: kb }
+      );
+      return;
+    }
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 Out of tokens! Tap /plans to top up.');
+      return;
+    }
+
+    const baseUrl = (config.webAppUrl || 'https://lolabab-telegram-bot.onrender.com').replace(/\/$/, '');
+    await ctx.reply('💃 Generating Elena’s dance video... (~20s)');
+    await ctx.replyWithChatAction('upload_video');
+    try {
+      const style = (ctx.match ?? '').trim() || 'salsa';
+      const videoUrl = await videoService.generateElenaDanceVideo(`${baseUrl}/avatars/elena.jpg`, style);
+      db.deductTokens(ctx.from.id, 250);
+      await ctx.replyWithVideo(videoUrl, {
+        caption: `💃 Elena dancing just for you, ${ctx.from.first_name} 🔥`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Video service unavailable.';
+      await ctx.reply(`⚠️ Could not generate dance video right now (${msg}).`);
+    }
   });
 
   bot.command('sing', async (ctx) => {
