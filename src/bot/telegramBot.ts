@@ -128,7 +128,7 @@ export function createTelegramBot(
       { command: 'plans', description: 'Get AI token packs (Telegram Stars)' },
       { command: 'invite', description: 'Invite friends (+250 tokens & 20% bonus)' },
       { command: 'status', description: 'View balance, persona & language' },
-      { command: 'daily', description: 'Claim daily streak tokens (+500 to +1,100)' },
+      { command: 'daily', description: 'Claim daily tokens (+50)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
       { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
       { command: 'memory', description: 'View or add saved AI memories' },
@@ -149,7 +149,6 @@ export function createTelegramBot(
     if (hasHttpsWebApp && config.webAppUrl) {
       kb.row().webApp('✨ Open Mini App Discovery', config.webAppUrl);
     }
-    kb.row().text('🌍 Change Language', 'open_lang');
     return kb;
   }
 
@@ -296,9 +295,8 @@ export function createTelegramBot(
         reply_markup: buildPersonaKeyboard(),
       });
     } else {
-      await ctx.reply(`✅ *${SUPPORTED_LANGUAGES[lang]}* — ${tBot.pickPersona}`, {
+      await ctx.reply(`✅ Language updated to *${SUPPORTED_LANGUAGES[lang]}*!`, {
         parse_mode: 'Markdown',
-        reply_markup: buildPersonaKeyboard(),
       });
     }
   });
@@ -333,11 +331,8 @@ export function createTelegramBot(
     const hoursLeft = Math.floor((msLeft % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
 
     const kb = new InlineKeyboard()
-      .text('👩 Switch Persona', 'open_personas')
       .text('🎭 Mood', 'open_mood')
-      .row()
-      .text('🌍 Language', 'open_lang')
-      .text('🎁 Daily Bonus', 'claim_daily');
+      .text('🎁 Daily Bonus (+50)', 'claim_daily');
 
     await ctx.reply(
       `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +1,500 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,

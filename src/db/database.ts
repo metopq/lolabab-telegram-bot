@@ -517,7 +517,7 @@ export class AppDatabase {
 
     const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
     const nextStreak = user.last_daily_claim === yesterday ? Math.min(7, user.daily_streak + 1) : 1;
-    const tokensAdded = 400 + nextStreak * 100; // Day 1: 500 -> Day 7: 1,100 tokens
+    const tokensAdded = 50;
 
     this.db
       .prepare(

@@ -134,7 +134,7 @@ describe('AppDatabase', () => {
     const daily1 = db.claimDailyReward(101, new Date('2026-12-15T12:00:00Z'));
     assert.equal(daily1.claimed, true);
     assert.equal(daily1.streak, 1);
-    assert.equal(daily1.tokensAdded, 500);
+    assert.equal(daily1.tokensAdded, 50);
     const dailyDup = db.claimDailyReward(101, new Date('2026-12-15T18:00:00Z'));
     assert.equal(dailyDup.claimed, false);
 
