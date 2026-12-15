@@ -35,6 +35,9 @@ const NEURAL_VOICES: Record<string, { girl: string[]; boy: string[] }> = {
 export type VoiceStyle = 'sultry' | 'warm' | 'playful';
 
 export class NeuralTtsService {
+  private cache = new Map<string, Buffer>();
+  private readonly maxCacheEntries = 80;
+
   private cleanForSpeech(text: string): string {
     const stripped = text
       .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '')
@@ -81,11 +84,20 @@ export class NeuralTtsService {
     ];
     const uniquePool = Array.from(new Set(pool));
     const cleanText = this.cleanForSpeech(text);
+    const cacheKey = `${language}:${gender}:${style}:${cleanText}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) return cached;
 
     let lastErr: unknown;
     for (const voiceName of uniquePool) {
       try {
-        return await this.tryVoice(voiceName, cleanText, style);
+        const buf = await this.tryVoice(voiceName, cleanText, style);
+        if (this.cache.size >= this.maxCacheEntries) {
+          const oldestKey = this.cache.keys().next().value;
+          if (oldestKey) this.cache.delete(oldestKey);
+        }
+        this.cache.set(cacheKey, buf);
+        return buf;
       } catch (err) {
         lastErr = err;
         console.warn(`[TTS] Voice ${voiceName} failed, trying fallback...`);

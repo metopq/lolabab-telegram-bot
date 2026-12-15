@@ -8,6 +8,7 @@ import { isAtLeast18, checkMessageSafety } from '../utils/safety.js';
 import { verifyTelegramInitData } from '../utils/telegramAuth.js';
 import { AppDatabase, FREE_STARTER_TOKENS, FREE_MONTHLY_TOKENS, REFERRAL_BONUS_TOKENS } from '../db/database.js';
 import { TOKEN_PLANS, getPlanById } from '../billing/plans.js';
+import { AiPersonaService } from '../services/aiService.js';
 
 describe('Safety & Age Verification', () => {
   it('validates 18+ dates of birth accurately', () => {
@@ -122,5 +123,30 @@ describe('AppDatabase', () => {
     assert.equal(due10m.some((u) => u.telegram_id === 101), false); // no 5-min spam!
     const due24h = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 25 * 60 * 60 * 1000);
     assert.ok(due24h.some((u) => u.telegram_id === 101)); // once per day!
+
+    // Memories & Bond points
+    const memId = db.addMemory(101, 'maya', 'Prefers to be called "Boss"');
+    assert.ok(memId > 0);
+    assert.equal(db.addMemory(101, 'maya', 'Prefers to be called "Boss"'), memId); // deduplicated
+    assert.equal(db.getMemories(101, 'maya').length, 1);
+    assert.equal(db.deleteMemory(101, memId), true);
+    assert.equal(db.getMemories(101, 'maya').length, 0);
+
+    assert.equal(db.incrementBond(101, 'maya', 25), 25);
+    assert.equal(db.getBondPoints(101, 'maya'), 25);
+  });
+});
+
+describe('AiPersonaService Helpers', () => {
+  it('extracts nicknames and personal facts and clamps long replies', () => {
+    const ai = new AiPersonaService();
+    assert.equal(ai.extractMemoryFact('please call me Daddy'), 'Prefers to be called "Daddy"');
+    assert.equal(ai.extractMemoryFact('i live in Zurich'), 'i live in Zurich');
+    assert.equal(ai.extractMemoryFact('ok'), null);
+
+    const longText =
+      'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.';
+    const clamped = ai.clampToShortReply(longText, 12);
+    assert.ok(clamped.split(' ').length <= 12);
   });
 });

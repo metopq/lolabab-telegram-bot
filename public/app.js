@@ -1231,13 +1231,17 @@ document.getElementById('langSelect').addEventListener('change', async (e) => {
 
 async function bootstrap() {
   try {
-    const [pRes, plansRes, meRes] = await Promise.all([
+    const [pRes, plansRes] = await Promise.all([
       api('/api/personas'),
       api('/api/plans'),
-      api('/api/me'),
     ]);
     personas = pRes.personas;
     plans = plansRes.plans;
+    renderPersonas();
+    renderPlans();
+    mainView.classList.remove('hidden');
+
+    const meRes = await api('/api/me');
     currentUser = meRes.user;
 
     document.getElementById('langSelect').value = currentUser.language || 'en';
@@ -1251,24 +1255,16 @@ async function bootstrap() {
     document.getElementById('referralCount').textContent = String(currentUser.referralCount);
     document.getElementById('referralLinkInput').value = currentUser.referralLink;
 
-    renderPersonas();
-    renderPlans();
     startTimers();
     const active = getActivePersona();
     renderChatHeader(active);
     const hist = await api(`/api/chat/history?personaId=${encodeURIComponent(active.id)}`);
     renderHistory(hist.history, active);
-
-    if (!currentUser.ageVerified) {
-      ageGateView.classList.remove('hidden');
-    } else {
-      mainView.classList.remove('hidden');
-    }
   } catch (err) {
-    ageGateView.classList.remove('hidden');
-    const errEl = document.getElementById('gateError');
-    errEl.textContent = `${err.message} (Open this Mini App from Telegram, or enable ALLOW_DEV_BYPASS=true for local browser testing.)`;
-    errEl.classList.remove('hidden');
+    mainView.classList.remove('hidden');
+    if (personas.length) renderChatHeader(personas[0]);
+    chatError.textContent = `${err.message} (Open from @lolababbot in Telegram to chat.)`;
+    chatError.classList.remove('hidden');
   }
 }
 

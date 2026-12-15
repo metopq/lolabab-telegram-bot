@@ -255,8 +255,62 @@ export function createTelegramBot(
     const daysLeft = Math.floor(msLeft / (24 * 60 * 60 * 1000));
     const hoursLeft = Math.floor((msLeft % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
 
+    const kb = new InlineKeyboard()
+      .text('👩 Switch Persona', 'open_personas')
+      .text('🎭 Mood', 'open_mood')
+      .row()
+      .text('🌍 Language', 'open_lang')
+      .text('🎁 Daily Bonus', 'claim_daily');
+
     await ctx.reply(
-      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +5,000 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
+      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +5,000 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
+      { parse_mode: 'Markdown', reply_markup: kb }
+    );
+  });
+
+  bot.callbackQuery('open_personas', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.reply('Pick your match below 👇😉', { reply_markup: buildPersonaKeyboard() });
+  });
+
+  bot.callbackQuery('open_mood', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const kb = new InlineKeyboard()
+      .text('😜 Playful', 'set_mood:playful')
+      .text('💛 Caring', 'set_mood:caring')
+      .row()
+      .text('😉 Flirty', 'set_mood:flirty')
+      .text('🌙 Late-Night Deep', 'set_mood:deep');
+    await ctx.reply('🎭 *Choose Persona Mood:*', { parse_mode: 'Markdown', reply_markup: kb });
+  });
+
+  bot.callbackQuery('open_lang', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const kb = new InlineKeyboard()
+      .text('🇬🇧 English', 'set_lang:en')
+      .text('🇷🇺 Русский', 'set_lang:ru')
+      .row()
+      .text('🇪🇸 Español', 'set_lang:es')
+      .text('🇮🇳 हिन्दी', 'set_lang:hi')
+      .row()
+      .text('🇩🇪 Deutsch', 'set_lang:de')
+      .text('🇨🇭 Schwiizerdütsch', 'set_lang:ch')
+      .row()
+      .text('🇸🇦 العربية', 'set_lang:ar');
+    await ctx.reply('🌍 *Choose your language:*', { parse_mode: 'Markdown', reply_markup: kb });
+  });
+
+  bot.callbackQuery('claim_daily', async (ctx) => {
+    if (!ctx.from) return;
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const res = db.claimDailyReward(ctx.from.id);
+    await ctx.answerCallbackQuery();
+    if (!res.claimed) {
+      await ctx.reply(`⏳ Already claimed today! Streak: *${res.streak}/7*.`, { parse_mode: 'Markdown' });
+      return;
+    }
+    await ctx.reply(
+      `🎁 *Daily Streak (Day ${res.streak}/7):* +${res.tokensAdded.toLocaleString()} tokens!`,
       { parse_mode: 'Markdown' }
     );
   });

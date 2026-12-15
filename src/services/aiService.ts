@@ -87,15 +87,17 @@ export class AiPersonaService {
     ];
 
     try {
-      const response = await this.client.models.generateContent({
-        model: this.model,
-        contents,
-        config: {
-          systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. STRICT LIMIT: 1 short sentence, MAX 12–15 WORDS. Even if teased or insulted, clap back playfully in 1 short sentence.`,
-          temperature: 0.88,
-          maxOutputTokens: 45,
-        },
-      });
+      const response = await this.callGeminiWithRetry(async () =>
+        this.client!.models.generateContent({
+          model: this.model,
+          contents,
+          config: {
+            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. STRICT LIMIT: 1 short sentence, MAX 12–15 WORDS. Even if teased or insulted, clap back playfully in 1 short sentence.`,
+            temperature: 0.88,
+            maxOutputTokens: 45,
+          },
+        })
+      );
 
       const text = response.text?.trim();
       if (!text) {
@@ -247,7 +249,23 @@ export class AiPersonaService {
     }
   }
 
-  private clampToShortReply(text: string, maxWords = 18): string {
+  private async callGeminiWithRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await fn();
+      } catch (err: unknown) {
+        lastErr = err;
+        const status = (err as { status?: number })?.status;
+        const retryable = status === 503 || status === 429;
+        if (!retryable || attempt === retries) break;
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+      }
+    }
+    throw lastErr;
+  }
+
+  clampToShortReply(text: string, maxWords = 18): string {
     const singleLine = text.replace(/\s+/g, ' ').trim();
     const firstSentenceMatch = singleLine.match(/^[^.!?]+[.!?]/);
     const candidate = firstSentenceMatch ? firstSentenceMatch[0].trim() : singleLine;
