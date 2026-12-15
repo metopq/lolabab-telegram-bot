@@ -1187,6 +1187,9 @@ async function startLiveAudioVadTurn() {
       const startedAt = Date.now();
       let heardSpeech = false;
       let silenceStart = 0;
+      let ambientSamples = 0;
+      let ambientSum = 0;
+      let ambientFloor = 0.025;
 
       vadTimer = setInterval(() => {
         if (!isRecordingAudio || !mediaRecorder || mediaRecorder.state !== 'recording') return;
@@ -1199,7 +1202,14 @@ async function startLiveAudioVadTurn() {
         const rms = Math.sqrt(sum / data.length);
         const elapsed = Date.now() - startedAt;
 
-        if (rms > 0.02) {
+        if (elapsed < 350) {
+          ambientSum += rms;
+          ambientSamples += 1;
+          ambientFloor = Math.max(0.02, (ambientSum / ambientSamples) * 1.8);
+          return;
+        }
+
+        if (rms > ambientFloor) {
           heardSpeech = true;
           silenceStart = 0;
         } else if (heardSpeech) {
@@ -1208,7 +1218,7 @@ async function startLiveAudioVadTurn() {
             try { mediaRecorder.stop(); } catch {}
           }
         }
-        if (elapsed >= 20000) {
+        if (elapsed >= 10000) {
           try { mediaRecorder.stop(); } catch {}
         }
       }, 150);
@@ -1255,13 +1265,23 @@ function listenOnceAndReply() {
   voiceStatus.textContent = 'Listening...';
   voiceOrbWrap.classList.add('active');
 
+  let handledResult = false;
   recognition.onresult = async (event) => {
+    handledResult = true;
     const spoken = event.results?.[0]?.[0]?.transcript?.trim();
     if (!spoken) {
       if (liveCallActive) listenOnceAndReply();
       return;
     }
     await sendVoicePromptText(spoken);
+  };
+
+  recognition.onend = () => {
+    if (!handledResult && liveCallActive) {
+      setTimeout(() => {
+        if (liveCallActive) listenOnceAndReply();
+      }, 200);
+    }
   };
 
   recognition.onerror = (e) => {

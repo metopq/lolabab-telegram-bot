@@ -108,7 +108,8 @@ export class AiPersonaService {
     language = 'en',
     memories: string[] = [],
     bondPoints = 0,
-    mood = 'playful'
+    mood = 'playful',
+    preferFastGroq = false
   ): Promise<AiReplyResult> {
     if (!this.client) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -169,7 +170,26 @@ export class AiPersonaService {
     let text: string | undefined;
     let lastModelErr: unknown;
 
-    for (const gClient of geminiClients) {
+    // For real-time Live Voice, try Groq first (~400ms) before multi-model Gemini fallback
+    if (preferFastGroq && this.compatProviders.length > 0) {
+      const groqProvider = this.compatProviders.find((p) => p.name === 'Groq');
+      if (groqProvider) {
+        try {
+          const candidate = await this.callOpenAiCompatibleProvider(
+            groqProvider,
+            systemInstruction,
+            history,
+            userMessage
+          );
+          if (candidate) text = candidate;
+        } catch (provErr) {
+          lastModelErr = provErr;
+        }
+      }
+    }
+
+    if (!text) {
+      for (const gClient of geminiClients) {
       for (const modelName of modelsToTry) {
         try {
           const isLite = modelName.includes('lite');
@@ -201,6 +221,7 @@ export class AiPersonaService {
         }
       }
       if (text) break;
+    }
     }
 
     if (!text && this.compatProviders.length > 0) {
@@ -327,7 +348,17 @@ export class AiPersonaService {
       try {
         const transcriptText = await this.transcribeWithGroqWhisper(audioBase64, mimeType, language);
         if (transcriptText) {
-          const res = await this.generateReply(persona, history, transcriptText, userName, language);
+          const res = await this.generateReply(
+            persona,
+            history,
+            transcriptText,
+            userName,
+            language,
+            [],
+            0,
+            'playful',
+            true
+          );
           return {
             transcript: transcriptText,
             reply: res.reply,

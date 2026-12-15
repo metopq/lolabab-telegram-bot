@@ -440,6 +440,7 @@ export function createApiServer(
         }
       });
     }
+    const isVoice = Boolean(req.body?.isVoice);
     const { reply, tokensUsed } = await ai.generateReply(
       persona,
       history,
@@ -448,10 +449,10 @@ export function createApiServer(
       user.language || 'en',
       memories,
       bondPoints,
-      user.persona_mood || 'playful'
+      user.persona_mood || 'playful',
+      isVoice
     );
 
-    const isVoice = Boolean(req.body?.isVoice);
     const actualTokensUsed = isVoice ? 50 : tokensUsed;
     const tokenBalance = db.deductTokens(user.telegram_id, actualTokensUsed);
     db.recordMessage(user.telegram_id, persona.id, 'user', message);
