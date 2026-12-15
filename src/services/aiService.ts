@@ -87,17 +87,30 @@ export class AiPersonaService {
     ];
 
     try {
-      const response = await this.callGeminiWithRetry(async () =>
-        this.client!.models.generateContent({
-          model: this.model,
-          contents,
-          config: {
-            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
-            temperature: 0.9,
-            maxOutputTokens: 80,
-          },
-        })
+      const modelsToTry = Array.from(
+        new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])
       );
+      let response: Awaited<ReturnType<typeof this.client.models.generateContent>> | null = null;
+      let lastModelErr: unknown;
+      for (const modelName of modelsToTry) {
+        try {
+          response = await this.callGeminiWithRetry(async () =>
+            this.client!.models.generateContent({
+              model: modelName,
+              contents,
+              config: {
+                systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
+                temperature: 0.9,
+                maxOutputTokens: 80,
+              },
+            })
+          );
+          break;
+        } catch (modelErr) {
+          lastModelErr = modelErr;
+        }
+      }
+      if (!response) throw lastModelErr;
 
       const text = response.text?.trim();
       if (!text) {
@@ -378,47 +391,64 @@ export class AiPersonaService {
   ): string {
     const lower = userMessage.toLowerCase().trim();
     const isFirstTurn = history.length === 0;
+    const idx = history.length;
 
     if (/\b(hi|hello|hey|yo|sup|hola|good morning|good evening)\b/.test(lower)) {
-      return isFirstTurn
-        ? `Hey ${userName} 😉 Glad you finally messaged me. I'm ${persona.name} — just unwinding in ${persona.city} right now. How's your night going?`
-        : `Heyy ${userName}! Missed your energy — what are you up to right now?`;
+      if (isFirstTurn) {
+        return `hey ${userName}, just chilling in ${persona.city} rn. what's good?`;
+      }
+      const greetings = ['hey, what you up to?', 'yo, how is your day going?', 'heyy, just got on my phone'];
+      return greetings[idx % greetings.length];
     }
 
     if (/\b(movie|film|cinema|watch)\b/.test(lower)) {
-      return `Definitely "${persona.favoriteMovie}" 😉 Have you seen it, ${userName}?`;
+      return `honestly ${persona.favoriteMovie}, still hits every time. you seen it?`;
     }
 
     if (/\b(song|music|listen|track|playlist)\b/.test(lower)) {
-      return `Right now I'm obsessed with "${persona.favoriteSong}" 🔥 What's on your playlist?`;
+      return `been looping ${persona.favoriteSong} lately. what do you listen to?`;
     }
 
-    if (/\b(food|eat|hungry|dinner|lunch)\b/.test(lower)) {
-      return `Easy—${persona.favoriteFood} 😋 What's your comfort food, ${userName}?`;
+    if (/\b(food|eat|hungry|dinner|lunch|pizza)\b/.test(lower)) {
+      return `craving ${persona.favoriteFood} rn tbh. what are you eating?`;
     }
 
     if (/\b(how are you|how r u|wyd|what are you doing|whats up|what's up)\b/.test(lower)) {
-      return `Honestly just relaxing and getting lost in ${persona.interests[0].toLowerCase()} haha. What about you, ${userName} — busy or looking for some good company?`;
+      return `not much, just messing around with ${persona.interests[0].toLowerCase()}. you free rn?`;
     }
 
     if (/\b(name|who are you|about you|tell me about)\b/.test(lower)) {
-      return `I'm ${persona.name}, ${persona.age}, from ${persona.city}. People usually call me ${persona.vibe.toLowerCase()} — I'm into ${persona.interests.slice(0, 2).join(' and ').toLowerCase()}, and I love a good late-night chat. What's your vibe?`;
+      return `i'm ${persona.name}, ${persona.age}, from ${persona.city}. mostly into ${persona.interests.slice(0, 2).join(' and ').toLowerCase()}.`;
     }
 
-    if (/\b(bored|sad|tired|lonely|stressed)\b/.test(lower)) {
-      return `Aw, come here ${userName} 💛 Tell me what's on your mind — I'm all yours right now.`;
+    if (/\b(bored|sad|tired|lonely|stressed|sucked)\b/.test(lower)) {
+      const empathy = [
+        'ugh that sounds rough. long day?',
+        'damn i feel that. you off work now at least?',
+        'yeah those days drain everything out of you.',
+      ];
+      return empathy[idx % empathy.length];
+    }
+
+    if (/^(ok|okay|k|cool|nice|lol|haha|yeah|yep|nah|nope|idk|same)$/i.test(lower)) {
+      const dryReplies = [
+        'lol dry much? what are you actually doing rn',
+        'haha fair. anyway, survive your day okay?',
+        'you sound half asleep lol',
+      ];
+      return dryReplies[idx % dryReplies.length];
     }
 
     if (lower.endsWith('?')) {
-      return `Ooh good question ${userName}! Honestly I'm a ${persona.vibe.toLowerCase()} type, so I always go with whatever feels exciting in the moment. What would you pick?`;
+      return `depends on my mood tbh, probably something spontaneous. what about you?`;
     }
 
     const followUps = [
-      `Wait really? Tell me more about that, ${userName} — you've got my full attention now 😉`,
-      `Haha I love that energy 😄 Honestly that's my kind of vibe. What happened next?`,
-      `Okay I'm listening! You definitely know how to keep a conversation interesting, ${userName}.`,
-      `No way! That actually sounds super fun. Would you do that again?`,
+      'wait fr? okay i need the backstory on that.',
+      'haha no way, that actually sounds hilarious.',
+      'fair enough, i can respect that.',
+      'wait what happened after that?',
     ];
-    return followUps[history.length % followUps.length];
+    return followUps[idx % followUps.length];
   }
 }
