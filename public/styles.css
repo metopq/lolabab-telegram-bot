@@ -1,19 +1,29 @@
 :root {
-  --bg: var(--tg-theme-bg-color, #0f1117);
-  --surface: var(--tg-theme-secondary-bg-color, #1a1d26);
-  --text: var(--tg-theme-text-color, #f3f4f6);
-  --muted: var(--tg-theme-hint-color, #9ca3af);
-  --accent: var(--tg-theme-button-color, #ff5e8a);
-  --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  --border: rgba(255, 255, 255, 0.08);
+  --bg: #0c0918;
+  --surface: rgba(20, 15, 38, 0.68);
+  --surface-strong: rgba(24, 18, 44, 0.82);
+  --text: #f8f6ff;
+  --muted: #c7bede;
+  --accent: #ff4d8d;
+  --accent-grad: linear-gradient(135deg, #ff4d8d 0%, #9b5cff 100%);
+  --accent-text: #ffffff;
+  --border: rgba(255, 145, 198, 0.22);
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(180deg, rgba(13, 10, 26, 0.54) 0%, rgba(16, 11, 32, 0.72) 55%, rgba(10, 8, 20, 0.88) 100%),
+    url('/bg-lounge.jpg');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--text);
+  min-height: 100vh;
 }
 
 .app-shell {
@@ -80,9 +90,12 @@ body {
 
 .card {
   background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 16px;
+  box-shadow: 0 10px 30px rgba(6, 4, 15, 0.45);
 }
 
 .gate-card { margin-top: 24px; }
@@ -117,7 +130,11 @@ body {
   cursor: pointer;
 }
 
-.btn.primary { background: var(--accent); color: var(--accent-text); }
+.btn.primary {
+  background: var(--accent-grad);
+  color: var(--accent-text);
+  box-shadow: 0 6px 18px rgba(255, 77, 141, 0.32);
+}
 .btn.danger { background: #ef4444; color: #ffffff; }
 .btn.full { width: 100%; margin-top: 8px; }
 .btn-ghost {
@@ -134,8 +151,11 @@ body {
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
   background: var(--surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 14px;
   margin-bottom: 14px;
 }
 
@@ -144,13 +164,17 @@ body {
   color: var(--muted);
   border: none;
   padding: 9px 6px;
-  border-radius: 9px;
+  border-radius: 10px;
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
 }
 
-.tab.active { background: var(--accent); color: var(--accent-text); }
+.tab.active {
+  background: var(--accent-grad);
+  color: var(--accent-text);
+  box-shadow: 0 4px 14px rgba(255, 77, 141, 0.3);
+}
 
 .filter-row { display: flex; gap: 8px; margin-bottom: 12px; }
 .chip {
@@ -169,9 +193,12 @@ body {
   display: flex;
   gap: 12px;
   background: var(--surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 12px;
+  box-shadow: 0 8px 24px rgba(6, 4, 15, 0.38);
 }
 .persona-avatar { width: 72px; height: 72px; border-radius: 14px; flex-shrink: 0; }
 .persona-info { flex: 1; min-width: 0; }
@@ -192,9 +219,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px;
+  padding: 10px 12px;
   background: var(--surface);
-  border-radius: 14px;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
   margin-bottom: 10px;
 }
 .chat-header-left { display: flex; align-items: center; gap: 10px; }
@@ -229,10 +259,17 @@ body {
   font-size: 14px;
   line-height: 1.4;
 }
-.bubble.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); }
+.bubble.user {
+  align-self: flex-end;
+  background: var(--accent-grad);
+  color: var(--accent-text);
+  box-shadow: 0 4px 14px rgba(255, 77, 141, 0.25);
+}
 .bubble.assistant {
   align-self: flex-start;
-  background: var(--surface);
+  background: var(--surface-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   display: flex;
   align-items: flex-end;
@@ -264,7 +301,9 @@ body {
 .voice-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(9, 11, 16, 0.98);
+  background: rgba(9, 7, 18, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,11 +313,12 @@ body {
 .voice-card {
   width: 100%;
   max-width: 400px;
-  background: var(--surface);
+  background: var(--surface-strong);
   border: 1px solid var(--border);
   border-radius: 24px;
   padding: 20px;
   text-align: center;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 .voice-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 .voice-orb-wrap {
