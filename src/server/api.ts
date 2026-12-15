@@ -305,7 +305,13 @@ export function createApiServer(
     }
     const memories = db.getMemories(user.telegram_id, persona.id).map((m) => m.fact);
     const bondPoints = db.incrementBond(user.telegram_id, persona.id, 5);
-    const history = db.getRecentMessages(user.telegram_id, persona.id, 14);
+    const history = db.getRecentMessages(user.telegram_id, persona.id, 30);
+
+    void ai.extractFactsWithAi(message, memories).then((facts) => {
+      for (const fact of facts) {
+        db.addMemory(user.telegram_id, persona.id, fact);
+      }
+    });
     const { reply, tokensUsed } = await ai.generateReply(
       persona,
       history,

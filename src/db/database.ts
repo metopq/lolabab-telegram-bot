@@ -495,7 +495,7 @@ export class AppDatabase {
   getMemories(telegramId: number, personaId: string): Array<{ id: number; fact: string }> {
     return this.db
       .prepare(
-        'SELECT id, fact FROM memories WHERE telegram_id = ? AND persona_id = ? ORDER BY id DESC LIMIT 20'
+        'SELECT id, fact FROM memories WHERE telegram_id = ? AND persona_id = ? ORDER BY id DESC LIMIT 40'
       )
       .all(telegramId, personaId) as Array<{ id: number; fact: string }>;
   }

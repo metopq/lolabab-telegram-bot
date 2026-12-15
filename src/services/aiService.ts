@@ -293,6 +293,41 @@ export class AiPersonaService {
     return null;
   }
 
+  async extractFactsWithAi(
+    userMessage: string,
+    existingMemories: string[]
+  ): Promise<string[]> {
+    if (!this.client || userMessage.trim().length < 8) return [];
+    try {
+      const existingText = existingMemories.slice(0, 15).join('; ');
+      const response = await this.client.models.generateContent({
+        model: this.model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Extract any new personal facts, preferences, nicknames, plans, or life details from this user message (any language). Return ONLY a short semicolon-separated list of concise facts in English, or NONE if there are no new facts.\nAlready known: ${existingText || 'none'}\nUser message: "${userMessage}"`,
+              },
+            ],
+          },
+        ],
+        config: {
+          temperature: 0.1,
+          maxOutputTokens: 80,
+        },
+      });
+      const raw = response.text?.trim() || '';
+      if (!raw || /^none$/i.test(raw)) return [];
+      return raw
+        .split(/[;\n]+/)
+        .map((s) => s.replace(/^[-•*\d.)\s]+/, '').trim())
+        .filter((s) => s.length >= 4 && s.length <= 160 && !/^none$/i.test(s));
+    } catch {
+      return [];
+    }
+  }
+
   private generateSmartFallbackReply(
     persona: Persona,
     history: ChatMessageRecord[],
