@@ -258,6 +258,10 @@ export class AiPersonaService {
 
   extractMemoryFact(userMessage: string): string | null {
     const trimmed = userMessage.trim();
+    const nicknameMatch = /\bcall me\s+([a-z0-9\s'-]{2,25})/i.exec(trimmed);
+    if (nicknameMatch) {
+      return `Prefers to be called "${nicknameMatch[1].trim()}"`;
+    }
     const patterns = [
       /\b(?:i am|i'm|im)\s+(?:a|an)\s+([a-z0-9\s-]{3,40})/i,
       /\b(?:i live in|i'm from|im from)\s+([a-z\s,]{2,40})/i,
