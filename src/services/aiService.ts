@@ -50,7 +50,7 @@ export class AiPersonaService {
         name: 'Groq',
         url: 'https://api.groq.com/openai/v1/chat/completions',
         apiKey: groqKey,
-        model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+        model: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-20b',
       });
     }
     const cerebrasKey = process.env.CEREBRAS_API_KEY?.trim();
@@ -68,7 +68,7 @@ export class AiPersonaService {
         name: 'OpenRouter',
         url: 'https://openrouter.ai/api/v1/chat/completions',
         apiKey: openrouterKey,
-        model: process.env.OPENROUTER_MODEL?.trim() || 'meta-llama/llama-3.3-70b-instruct:free',
+        model: process.env.OPENROUTER_MODEL?.trim() || 'openrouter/free',
       });
     }
     const mistralKey = process.env.MISTRAL_API_KEY?.trim();
