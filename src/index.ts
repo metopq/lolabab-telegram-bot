@@ -38,9 +38,9 @@ async function main(): Promise<void> {
         botInstance.start({
           onStart: () => console.log('[Bot] Long polling started.'),
         });
-        const proactive = new ProactiveCheckInService(botInstance, db, ai);
-        proactive.start();
       }
+      const proactive = new ProactiveCheckInService(botInstance, db, ai);
+      proactive.start();
     } catch (err) {
       console.error('[Bot] Failed to connect with TELEGRAM_BOT_TOKEN:', err);
     }

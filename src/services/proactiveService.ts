@@ -10,7 +10,8 @@ export class ProactiveCheckInService {
     private bot: Bot,
     private db: AppDatabase,
     private ai: AiPersonaService,
-    private idleMs = 5 * 60 * 1000
+    private firstIdleMs = 5 * 60 * 1000,
+    private dailyIdleMs = 24 * 60 * 60 * 1000
   ) {}
 
   start(): void {
@@ -18,7 +19,7 @@ export class ProactiveCheckInService {
     this.timer = setInterval(() => {
       void this.runTick();
     }, 60 * 1000);
-    console.log('[Proactive] 5-minute follow-up scheduler started.');
+    console.log('[Proactive] 5-min then daily check-in scheduler started.');
   }
 
   stop(): void {
@@ -29,7 +30,7 @@ export class ProactiveCheckInService {
   }
 
   async runTick(): Promise<void> {
-    const dueUsers = this.db.getUsersDueForProactiveCheckIn(this.idleMs);
+    const dueUsers = this.db.getUsersDueForProactiveCheckIn(this.firstIdleMs, this.dailyIdleMs);
     for (const user of dueUsers) {
       try {
         const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];

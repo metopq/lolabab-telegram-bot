@@ -113,9 +113,14 @@ describe('AppDatabase', () => {
     assert.equal(dailyDup.claimed, false);
 
     db.recordMessage(101, 'maya', 'user', 'wish me luck in 5 min');
-    const dueNow = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, Date.now());
+    const dueNow = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now());
     assert.equal(dueNow.length, 0);
-    const dueLater = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, Date.now() + 6 * 60 * 1000);
-    assert.equal(dueLater.length, 1);
+    const due5m = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 6 * 60 * 1000);
+    assert.equal(due5m.length, 1);
+    db.markProactiveSent(101, Date.now() + 6 * 60 * 1000);
+    const due10m = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 12 * 60 * 1000);
+    assert.equal(due10m.length, 0); // no 5-min spam!
+    const due24h = db.getUsersDueForProactiveCheckIn(5 * 60 * 1000, 24 * 60 * 60 * 1000, Date.now() + 25 * 60 * 60 * 1000);
+    assert.equal(due24h.length, 1); // once per day!
   });
 });

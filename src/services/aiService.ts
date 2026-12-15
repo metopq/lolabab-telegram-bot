@@ -205,7 +205,9 @@ export class AiPersonaService {
     nudgeNumber = 1
   ): Promise<string> {
     if (!this.client) {
-      return `Hey ${userName}, are you still there? 👀 Don't leave me hanging!`;
+      return nudgeNumber === 1
+        ? `hey ${userName}, u there? 👀`
+        : `hey ${userName}, hope ur day's going good 💛`;
     }
 
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
@@ -214,6 +216,10 @@ export class AiPersonaService {
       .slice(-4)
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
+    const timingContext =
+      nudgeNumber === 1
+        ? `${userName} hasn't replied in 5 minutes.`
+        : `It's been a day since you last texted ${userName}.`;
 
     try {
       const response = await this.client.models.generateContent({
@@ -223,23 +229,21 @@ export class AiPersonaService {
             role: 'user',
             parts: [
               {
-                text: `${userName} hasn't replied in 5+ minutes (follow-up #${nudgeNumber}). Send a short, playful, caring 1-sentence nudge in ${langName} like "are u there?", "don't leave me hanging", or following up on the last question.\n${memText}\nRecent chat:\n${recent}`,
+                text: `${timingContext} Send a VERY SHORT, natural, human text in ${langName} (MAX 4–9 words, like "hey u there? 👀" or "how's ur day going? 💛").\n${memText}\nRecent chat:\n${recent}`,
               },
             ],
           },
         ],
         config: {
-          systemInstruction: `${persona.systemPrompt}\nReply ONLY in ${langName} in 1 short sentence (max 18 words).`,
-          temperature: 0.92,
-          maxOutputTokens: 80,
+          systemInstruction: `${persona.systemPrompt}\nReply ONLY in ${langName}. STRICT MAX 9 WORDS.`,
+          temperature: 0.9,
+          maxOutputTokens: 35,
         },
       });
-      return (
-        response.text?.trim() ||
-        `Hey ${userName}, are you still there? 👀`
-      );
+      const raw = response.text?.trim() || `hey ${userName}, u there? 👀`;
+      return this.clampToShortReply(raw, 10);
     } catch {
-      return `Hey ${userName}, are you still there? 👀`;
+      return `hey ${userName}, u there? 👀`;
     }
   }
 

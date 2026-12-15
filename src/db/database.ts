@@ -376,8 +376,14 @@ export class AppDatabase {
     }
   }
 
-  getUsersDueForProactiveCheckIn(idleMs = 5 * 60 * 1000, nowMs = Date.now(), maxNudges = 5): UserRecord[] {
-    const cutoff = nowMs - idleMs;
+  getUsersDueForProactiveCheckIn(
+    firstIdleMs = 5 * 60 * 1000,
+    dailyIdleMs = 24 * 60 * 60 * 1000,
+    nowMs = Date.now(),
+    maxNudges = 7
+  ): UserRecord[] {
+    const firstCutoff = nowMs - firstIdleMs;
+    const dailyCutoff = nowMs - dailyIdleMs;
     return this.db
       .prepare(
         `SELECT * FROM users
@@ -385,12 +391,15 @@ export class AppDatabase {
            AND proactive_enabled = 1
            AND token_balance > 0
            AND last_user_message_at > 0
-           AND last_user_message_at <= ?
            AND proactive_count < ?
-           AND (proactive_sent_at < last_user_message_at OR proactive_sent_at <= ?)
+           AND (
+             (proactive_sent_at < last_user_message_at AND last_user_message_at <= ?)
+             OR
+             (proactive_sent_at >= last_user_message_at AND proactive_sent_at <= ?)
+           )
          LIMIT 25`
       )
-      .all(cutoff, maxNudges, cutoff) as unknown as UserRecord[];
+      .all(maxNudges, firstCutoff, dailyCutoff) as unknown as UserRecord[];
   }
 
   markProactiveSent(telegramId: number, nowMs = Date.now()): void {
