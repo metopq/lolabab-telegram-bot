@@ -413,6 +413,17 @@ export function createApiServer(
 
     const safety = checkMessageSafety(message);
     if (!safety.allowed) {
+      if (safety.inCharacterReply) {
+        db.recordMessage(user.telegram_id, persona.id, 'user', message);
+        db.recordMessage(user.telegram_id, persona.id, 'assistant', safety.inCharacterReply);
+        res.json({
+          reply: safety.inCharacterReply,
+          tokensUsed: 0,
+          tokenBalance: user.token_balance,
+          bondPoints: db.getBondPoints(user.telegram_id, persona.id),
+        });
+        return;
+      }
       res.status(400).json({ error: safety.reason });
       return;
     }
