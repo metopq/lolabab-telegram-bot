@@ -51,6 +51,7 @@
       <nav class="tabs">
         <button class="tab active" data-tab="discover" data-i18n="tabDiscover">Discover</button>
         <button class="tab" data-tab="chat" data-i18n="tabChat">Chat</button>
+        <button class="tab" data-tab="dance">💃 Dance</button>
         <button class="tab" data-tab="plans" data-i18n="tabPlans">Plans</button>
         <button class="tab" data-tab="invite" data-i18n="tabInvite">Invite</button>
       </nav>
@@ -80,6 +81,34 @@
           <input id="chatInput" type="text" class="input" placeholder="Say something..." autocomplete="off" />
           <button type="submit" class="btn primary" data-i18n="sendBtn">Send</button>
         </form>
+      </section>
+
+      <!-- Dance Stage View (Pro / VIP) -->
+      <section id="danceTab" class="tab-panel hidden">
+        <div class="card dance-card">
+          <div class="dance-top">
+            <strong>💃 Pro Dance Stage</strong>
+            <span class="ai-tag" id="danceVipBadge">🔒 PRO / VIP</span>
+          </div>
+          <div id="danceStage" class="dance-stage">
+            <div class="dance-spotlight"></div>
+            <img id="danceAvatar" class="dance-avatar" src="/avatars/elena.jpg" alt="Dancer" />
+            <div class="eq-bars" id="eqBars">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <div id="danceCaption" class="muted" style="margin:10px 0;min-height:20px;">
+            Pick a model &amp; dance vibe (50 tokens per dance)
+          </div>
+          <select id="dancePersonaSelect" class="input" style="margin-bottom:8px;"></select>
+          <div class="filter-row" id="danceStyleBar" style="justify-content:center;">
+            <button class="chip active" data-dance="salsa">✨ Salsa</button>
+            <button class="chip" data-dance="groove">🌙 Groove</button>
+            <button class="chip" data-dance="hiphop">🔥 Club</button>
+            <button class="chip" data-dance="kpop">💫 K-Pop</button>
+          </div>
+          <button id="startDanceBtn" class="btn primary full">💃 Dance for Me (50 tokens)</button>
+        </div>
       </section>
 
       <!-- Plans View -->

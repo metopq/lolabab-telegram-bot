@@ -257,6 +257,38 @@ export function createApiServer(
     res.json({ deleted: true });
   });
 
+  app.post('/api/dance', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
+    const user = req.tgUser!;
+    if (!db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: 'Dance Stage is Pro/VIP-only! Unlock in Plans.',
+        vipRequired: true,
+      });
+      return;
+    }
+    if (!db.hasTokenBalance(user.telegram_id)) {
+      res.status(402).json({ error: 'Out of tokens! Top up in Plans.' });
+      return;
+    }
+
+    const personaId = String(req.body?.personaId ?? user.active_persona_id);
+    const style = String(req.body?.style ?? 'salsa');
+    const persona = getPersonaById(personaId) ?? PERSONAS[0];
+    const tokenBalance = db.deductTokens(user.telegram_id, 50);
+
+    const reactions: Record<string, string> = {
+      salsa: `Watch this ${persona.city} salsa rhythm, ${user.first_name} 😉🔥`,
+      groove: `Slowing it down just for you tonight, ${user.first_name} 🌙✨`,
+      hiphop: `Turning up the heat on the floor—keep up with me! 🔥👀`,
+      kpop: `Synchronized and unstoppable—rate my moves 1 to 10! 💫😉`,
+    };
+
+    res.json({
+      line: reactions[style] || reactions.salsa,
+      tokenBalance,
+    });
+  });
+
   app.post('/api/tts', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
     if (!db.isUserVip(user.telegram_id)) {

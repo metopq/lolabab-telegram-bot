@@ -68,6 +68,7 @@ function switchTab(tabName) {
   });
   document.getElementById('discoverTab').classList.toggle('hidden', tabName !== 'discover');
   document.getElementById('chatTab').classList.toggle('hidden', tabName !== 'chat');
+  document.getElementById('danceTab')?.classList.toggle('hidden', tabName !== 'dance');
   document.getElementById('plansTab').classList.toggle('hidden', tabName !== 'plans');
   document.getElementById('inviteTab').classList.toggle('hidden', tabName !== 'invite');
 }
@@ -1240,6 +1241,69 @@ document.getElementById('dailyClaimBtn').addEventListener('click', async () => {
   }
 });
 
+function playSynthBeat(durationMs = 5000) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const startTime = ctx.currentTime;
+    const steps = Math.floor(durationMs / 350);
+    for (let i = 0; i < steps; i++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 110 : 220, startTime + i * 0.35);
+      gain.gain.setValueAtTime(0.14, startTime + i * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + i * 0.35 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(startTime + i * 0.35);
+      osc.stop(startTime + i * 0.35 + 0.28);
+    }
+    setTimeout(() => ctx.close().catch(() => {}), durationMs + 500);
+  } catch {}
+}
+
+let selectedDanceStyle = 'salsa';
+document.querySelectorAll('#danceStyleBar .chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectedDanceStyle = btn.dataset.dance;
+    document.querySelectorAll('#danceStyleBar .chip').forEach((c) => c.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+document.getElementById('dancePersonaSelect')?.addEventListener('change', (e) => {
+  const p = personas.find((x) => x.id === e.target.value);
+  if (p) document.getElementById('danceAvatar').src = p.avatarUrl;
+});
+
+document.getElementById('startDanceBtn')?.addEventListener('click', async () => {
+  if (!currentUser?.isVip) {
+    switchTab('plans');
+    return;
+  }
+  const personaId = document.getElementById('dancePersonaSelect')?.value || getActivePersona()?.id;
+  const stage = document.getElementById('danceStage');
+  const caption = document.getElementById('danceCaption');
+  try {
+    const res = await api('/api/dance', {
+      method: 'POST',
+      body: JSON.stringify({ personaId, style: selectedDanceStyle }),
+    });
+    updateQuotaUI(res.tokenBalance);
+    caption.textContent = res.line;
+    stage.classList.add('dancing');
+    playSynthBeat(5500);
+    setTimeout(() => stage.classList.remove('dancing'), 5600);
+  } catch (err) {
+    caption.textContent = err.message;
+    if (err.message.toLowerCase().includes('vip') || err.message.toLowerCase().includes('token')) {
+      setTimeout(() => switchTab('plans'), 900);
+    }
+  }
+});
+
 document.getElementById('langSelect').addEventListener('change', async (e) => {
   const language = e.target.value;
   if (currentUser) currentUser.language = language;
@@ -1264,10 +1328,20 @@ async function bootstrap() {
     plans = plansRes.plans;
     renderPersonas();
     renderPlans();
+    const danceSel = document.getElementById('dancePersonaSelect');
+    if (danceSel) {
+      danceSel.innerHTML = personas
+        .map((p) => `<option value="${p.id}">${p.name} (${p.vibe})</option>`)
+        .join('');
+    }
     mainView.classList.remove('hidden');
 
     const meRes = await api('/api/me');
     currentUser = meRes.user;
+    const danceBadge = document.getElementById('danceVipBadge');
+    if (danceBadge) {
+      danceBadge.textContent = currentUser.isVip ? '✨ VIP UNLOCKED' : '🔒 PRO / VIP';
+    }
 
     document.getElementById('langSelect').value = currentUser.language || 'en';
     const activeMood = currentUser.personaMood || 'playful';
