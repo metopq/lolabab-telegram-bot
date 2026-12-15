@@ -811,14 +811,8 @@ export function createTelegramBot(
 
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
     if (!user.language_selected) {
-      await ctx.reply(
-        `🌍 *Welcome, ${escapeMd(ctx.from.first_name)}!* Please choose your language first:`,
-        {
-          parse_mode: 'Markdown',
-          reply_markup: buildLanguageKeyboard(),
-        }
-      );
-      return;
+      // Auto-mark language selected on first direct message so chat is never interrupted
+      db.setUserLanguage(ctx.from.id, user.language || 'en');
     }
     if (/\b(send\s+(me\s+)?(a\s+)?(pic|pics|photo|photos|selfie)|your\s+(pic|photo|selfie))\b/i.test(text)) {
       await handlePhotoRequest(ctx as unknown as Parameters<typeof handlePhotoRequest>[0]);
