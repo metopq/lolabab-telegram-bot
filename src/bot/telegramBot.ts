@@ -625,7 +625,8 @@ export function createTelegramBot(
         lyrics,
         elena.gender,
         user.language || 'en',
-        'sultry'
+        'sultry',
+        elena.id
       );
       await ctx.replyWithVoice(new InputFile(mp3, 'elena_song.mp3'), {
         caption: `🎤 *Elena singing for ${escapeMd(ctx.from.first_name)}:*\n\n_${escapeMd(lyrics)}_`,
@@ -1020,7 +1021,8 @@ export function createTelegramBot(
           result.reply,
           persona.gender,
           user.language || 'en',
-          'sultry'
+          'sultry',
+          persona.id
         );
         await ctx.replyWithVoice(new InputFile(mp3, 'reply.mp3'), {
           caption: result.reply,

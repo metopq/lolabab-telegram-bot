@@ -382,7 +382,8 @@ export function createApiServer(
         text,
         persona.gender,
         user.language || 'en',
-        style
+        style,
+        persona.id
       );
       res.setHeader('Content-Type', 'audio/mpeg');
       res.send(mp3);
