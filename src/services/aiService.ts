@@ -1,0 +1,321 @@
+import { GoogleGenAI } from '@google/genai';
+import type { Persona } from '../personas/catalog.js';
+import type { ChatMessageRecord } from '../db/database.js';
+import { checkMessageSafety } from '../utils/safety.js';
+
+export const SUPPORTED_LANGUAGES: Record<string, string> = {
+  en: 'English',
+  ru: 'Russian (Русский)',
+  es: 'Spanish (Español)',
+  hi: 'Hindi (हिन्दी)',
+  de: 'German (Deutsch)',
+  ch: 'Swiss German (Schwiizerdütsch)',
+  ar: 'Arabic (العربية)',
+};
+
+export interface AiReplyResult {
+  reply: string;
+  tokensUsed: number;
+}
+
+export class AiPersonaService {
+  private client: GoogleGenAI | null;
+  private model: string;
+
+  constructor(apiKey?: string, model = 'gemini-3.5-flash-lite') {
+    const trimmed = apiKey?.trim();
+    this.client =
+      trimmed && trimmed !== 'your_gemini_api_key_here'
+        ? new GoogleGenAI({ apiKey: trimmed })
+        : null;
+    this.model = model;
+  }
+
+  get isLiveAiEnabled(): boolean {
+    return this.client !== null;
+  }
+
+  get activeProviderName(): string {
+    return `Gemini (${this.model})`;
+  }
+
+  async generateReply(
+    persona: Persona,
+    history: ChatMessageRecord[],
+    userMessage: string,
+    userName: string,
+    language = 'en',
+    memories: string[] = [],
+    bondPoints = 0,
+    mood = 'playful'
+  ): Promise<AiReplyResult> {
+    if (!this.client) {
+      const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
+      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+    }
+
+    const langName = SUPPORTED_LANGUAGES[language] || 'English';
+    const bondStage =
+      bondPoints >= 150
+        ? 'Deeply close & affectionate'
+        : bondPoints >= 60
+        ? 'Warm, comfortable & flirty'
+        : bondPoints >= 20
+        ? 'Playful & interested'
+        : 'Fresh new match';
+    const memoryBlock = memories.length
+      ? `\nThings you remember about ${userName} (reference naturally when relevant, never list them):\n- ${memories.join('\n- ')}`
+      : '';
+
+    const isDryReply = /^(ok|okay|k|hm+|mhm|yeah|yep|yup|no|nope|lol|haha+|nice|cool|idk|sure|fine|alright|\.+|\?+)$/i.test(
+      userMessage.trim()
+    ) || userMessage.trim().split(/\s+/).length <= 2;
+
+    const dryHint = isDryReply
+      ? `\nThe user gave a super short/dry reply ("${userMessage.trim()}"). Playfully tease them for being quiet or brief, and immediately ask a fun, intriguing question to pull them back in.`
+      : `\nAlways end with a playful question or hook so the user wants to reply.`;
+
+    const contents = [
+      ...history.map((msg) => ({
+        role: msg.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: msg.content }],
+      })),
+      {
+        role: 'user',
+        parts: [{ text: userMessage }],
+      },
+    ];
+
+    try {
+      const response = await this.client.models.generateContent({
+        model: this.model,
+        contents,
+        config: {
+          systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. STRICT LIMIT: 1 short sentence, MAX 12–15 WORDS. Even if teased or insulted, clap back playfully in 1 short sentence.`,
+          temperature: 0.88,
+          maxOutputTokens: 45,
+        },
+      });
+
+      const text = response.text?.trim();
+      if (!text) {
+        const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
+        return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+      }
+
+      const safety = checkMessageSafety(text);
+      const rawReply = safety.allowed
+        ? text
+        : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
+      const finalReply = this.clampToShortReply(rawReply, 18);
+
+      const tokensUsed = Math.max(
+        15,
+        Math.ceil((userMessage.length + finalReply.length) / 3) + 15
+      );
+
+      return { reply: finalReply, tokensUsed };
+    } catch (err) {
+      console.error('[AI] Gemini API error, falling back to smart reply:', err);
+      const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
+      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+    }
+  }
+
+  async generateReplyFromAudio(
+    persona: Persona,
+    history: ChatMessageRecord[],
+    audioBase64: string,
+    mimeType: string,
+    userName: string,
+    language = 'en'
+  ): Promise<{ transcript: string; reply: string; tokensUsed: number }> {
+    const langName = SUPPORTED_LANGUAGES[language] || 'English';
+    if (!this.client) {
+      const res = await this.generateReply(
+        persona,
+        history,
+        'Hey, I just sent you a voice note!',
+        userName,
+        language
+      );
+      return {
+        transcript: '(Voice message)',
+        reply: res.reply,
+        tokensUsed: res.tokensUsed,
+      };
+    }
+
+    try {
+      const response = await this.client.models.generateContent({
+        model: this.model,
+        contents: [
+          ...history.map((msg) => ({
+            role: msg.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: msg.content }],
+          })),
+          {
+            role: 'user',
+            parts: [
+              { inlineData: { data: audioBase64, mimeType } },
+              {
+                text: `Listen to the user voice message and reply naturally in ${langName} (1-2 short, direct sentences).`,
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Reply natively in ${langName}.`,
+          temperature: 0.9,
+          maxOutputTokens: 200,
+        },
+      });
+
+      const reply = response.text?.trim() || `Hey ${userName}, I heard you! Tell me more.`;
+      const safety = checkMessageSafety(reply);
+      return {
+        transcript: '(Voice message)',
+        reply: safety.allowed
+          ? reply
+          : `Hey ${userName}, let's keep things fun and flirty!`,
+        tokensUsed: Math.max(25, Math.ceil(reply.length / 3) + 25),
+      };
+    } catch (err) {
+      console.error('[AI] Gemini audio error:', err);
+      const res = await this.generateReply(
+        persona,
+        history,
+        'Hey, I just sent you a voice note!',
+        userName
+      );
+      return {
+        transcript: '(Voice message)',
+        reply: res.reply,
+        tokensUsed: res.tokensUsed,
+      };
+    }
+  }
+
+  async generateProactiveCheckIn(
+    persona: Persona,
+    history: ChatMessageRecord[],
+    memories: string[],
+    userName: string,
+    language = 'en',
+    nudgeNumber = 1
+  ): Promise<string> {
+    if (!this.client) {
+      return `Hey ${userName}, are you still there? 👀 Don't leave me hanging!`;
+    }
+
+    const langName = SUPPORTED_LANGUAGES[language] || 'English';
+    const memText = memories.length ? `Saved facts: ${memories.join('; ')}.` : '';
+    const recent = history
+      .slice(-4)
+      .map((m) => `${m.role}: ${m.content}`)
+      .join('\n');
+
+    try {
+      const response = await this.client.models.generateContent({
+        model: this.model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `${userName} hasn't replied in 5+ minutes (follow-up #${nudgeNumber}). Send a short, playful, caring 1-sentence nudge in ${langName} like "are u there?", "don't leave me hanging", or following up on the last question.\n${memText}\nRecent chat:\n${recent}`,
+              },
+            ],
+          },
+        ],
+        config: {
+          systemInstruction: `${persona.systemPrompt}\nReply ONLY in ${langName} in 1 short sentence (max 18 words).`,
+          temperature: 0.92,
+          maxOutputTokens: 80,
+        },
+      });
+      return (
+        response.text?.trim() ||
+        `Hey ${userName}, are you still there? 👀`
+      );
+    } catch {
+      return `Hey ${userName}, are you still there? 👀`;
+    }
+  }
+
+  private clampToShortReply(text: string, maxWords = 18): string {
+    const singleLine = text.replace(/\s+/g, ' ').trim();
+    const firstSentenceMatch = singleLine.match(/^[^.!?]+[.!?]/);
+    const candidate = firstSentenceMatch ? firstSentenceMatch[0].trim() : singleLine;
+    const words = candidate.split(' ');
+    if (words.length <= maxWords) return candidate;
+    return `${words.slice(0, maxWords).join(' ').replace(/[,;:-]+$/, '')}?`;
+  }
+
+  extractMemoryFact(userMessage: string): string | null {
+    const trimmed = userMessage.trim();
+    const patterns = [
+      /\b(?:i am|i'm|im)\s+(?:a|an)\s+([a-z0-9\s-]{3,40})/i,
+      /\b(?:i live in|i'm from|im from)\s+([a-z\s,]{2,40})/i,
+      /\b(?:i love|i like|my favorite\s+[a-z]+\s+is)\s+([a-z0-9\s,&-]{3,50})/i,
+      /\bmy name is\s+([a-z\s]{2,30})/i,
+    ];
+    for (const p of patterns) {
+      const m = p.exec(trimmed);
+      if (m) return m[0].trim();
+    }
+    return null;
+  }
+
+  private generateSmartFallbackReply(
+    persona: Persona,
+    history: ChatMessageRecord[],
+    userMessage: string,
+    userName: string
+  ): string {
+    const lower = userMessage.toLowerCase().trim();
+    const isFirstTurn = history.length === 0;
+
+    if (/\b(hi|hello|hey|yo|sup|hola|good morning|good evening)\b/.test(lower)) {
+      return isFirstTurn
+        ? `Hey ${userName} 😉 Glad you finally messaged me. I'm ${persona.name} — just unwinding in ${persona.city} right now. How's your night going?`
+        : `Heyy ${userName}! Missed your energy — what are you up to right now?`;
+    }
+
+    if (/\b(movie|film|cinema|watch)\b/.test(lower)) {
+      return `Definitely "${persona.favoriteMovie}" 😉 Have you seen it, ${userName}?`;
+    }
+
+    if (/\b(song|music|listen|track|playlist)\b/.test(lower)) {
+      return `Right now I'm obsessed with "${persona.favoriteSong}" 🔥 What's on your playlist?`;
+    }
+
+    if (/\b(food|eat|hungry|dinner|lunch)\b/.test(lower)) {
+      return `Easy—${persona.favoriteFood} 😋 What's your comfort food, ${userName}?`;
+    }
+
+    if (/\b(how are you|how r u|wyd|what are you doing|whats up|what's up)\b/.test(lower)) {
+      return `Honestly just relaxing and getting lost in ${persona.interests[0].toLowerCase()} haha. What about you, ${userName} — busy or looking for some good company?`;
+    }
+
+    if (/\b(name|who are you|about you|tell me about)\b/.test(lower)) {
+      return `I'm ${persona.name}, ${persona.age}, from ${persona.city}. People usually call me ${persona.vibe.toLowerCase()} — I'm into ${persona.interests.slice(0, 2).join(' and ').toLowerCase()}, and I love a good late-night chat. What's your vibe?`;
+    }
+
+    if (/\b(bored|sad|tired|lonely|stressed)\b/.test(lower)) {
+      return `Aw, come here ${userName} 💛 Tell me what's on your mind — I'm all yours right now.`;
+    }
+
+    if (lower.endsWith('?')) {
+      return `Ooh good question ${userName}! Honestly I'm a ${persona.vibe.toLowerCase()} type, so I always go with whatever feels exciting in the moment. What would you pick?`;
+    }
+
+    const followUps = [
+      `Wait really? Tell me more about that, ${userName} — you've got my full attention now 😉`,
+      `Haha I love that energy 😄 Honestly that's my kind of vibe. What happened next?`,
+      `Okay I'm listening! You definitely know how to keep a conversation interesting, ${userName}.`,
+      `No way! That actually sounds super fun. Would you do that again?`,
+    ];
+    return followUps[history.length % followUps.length];
+  }
+}

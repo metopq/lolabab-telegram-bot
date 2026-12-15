@@ -1,0 +1,600 @@
+import { Bot, InlineKeyboard, InputFile } from 'grammy';
+import fs from 'node:fs';
+import path from 'node:path';
+import { AppDatabase } from '../db/database.js';
+import { PERSONAS, getPersonaById } from '../personas/catalog.js';
+import { TOKEN_PLANS, getPlanById } from '../billing/plans.js';
+import { AiPersonaService, SUPPORTED_LANGUAGES } from '../services/aiService.js';
+import { NeuralTtsService } from '../services/ttsService.js';
+import { checkMessageSafety, isAtLeast18 } from '../utils/safety.js';
+
+export interface BotConfig {
+  token: string;
+  webAppUrl?: string;
+  freeDailyMessages: number;
+}
+
+const BOT_STRINGS: Record<string, { welcome: string; pickPersona: string; verifiedChat: string; needVerify: string }> = {
+  en: {
+    welcome: '✨ Hey *{name}*! Ready for real talk, laughs & late-night vibes? 🔥',
+    pickPersona: 'Pick your favorite Girl or Boy AI match below 👇😉',
+    verifiedChat: '✅ *18+ Verified* — Currently vibing with *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *18+ Gate:* Tap the Mini App below or send `/verify YYYY-MM-DD` to unlock! 🔓',
+  },
+  ru: {
+    welcome: '✨ Привет, *{name}*! Готов к живому общению, шуткам и ночному вайбу? 🔥',
+    pickPersona: 'Выбирай девушку или парня ниже 👇😉',
+    verifiedChat: '✅ *18+ Подтверждено* — Сейчас с тобой *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *18+ Проверка:* Открой Mini App ниже или отправь `/verify YYYY-MM-DD`! 🔓',
+  },
+  es: {
+    welcome: '✨ ¡Hola *{name}*! ¿Listo para charlas reales, risas y buena vibra? 🔥',
+    pickPersona: 'Elige tu chica o chico IA favorito abajo 👇😉',
+    verifiedChat: '✅ *18+ Verificado* — Hablando con *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *Verificación 18+:* Abre la Mini App o envía `/verify YYYY-MM-DD`! 🔓',
+  },
+  hi: {
+    welcome: '✨ हाय *{name}*! मज़ेदार बातों, हंसी और देर रात की वाइब्स के लिए तैयार? 🔥',
+    pickPersona: 'नीचे अपनी पसंदीदा Girl या Boy AI चुनें 👇😉',
+    verifiedChat: '✅ *18+ सत्यापित* — अभी आप *{persona}* ({vibe}) से बात कर रहे हैं 💋',
+    needVerify: '🔞 *18+ सत्यापन:* नीचे Mini App खोलें या `/verify YYYY-MM-DD` भेजें! 🔓',
+  },
+  de: {
+    welcome: '✨ Hey *{name}*! Bereit für echte Chats, Humor & Late-Night-Vibes? 🔥',
+    pickPersona: 'Wähle unten dein Lieblings-Match 👇😉',
+    verifiedChat: '✅ *18+ Verifiziert* — Du schreibst gerade mit *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *18+ Prüfung:* Öffne die Mini App oder sende `/verify YYYY-MM-DD`! 🔓',
+  },
+  ch: {
+    welcome: '✨ Hoi *{name}*! Parat für ächti Chats, Humor & Late-Night-Vibes? 🔥',
+    pickPersona: 'Wähl une dis Lieblings-Match 👇😉',
+    verifiedChat: '✅ *18+ Verifiziert* — Du schribsch grad mit *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *18+ Prüefig:* Mach d Mini App uf oder schick `/verify YYYY-MM-DD`! 🔓',
+  },
+  ar: {
+    welcome: '✨ أهلاً *{name}*! جاهز لدردشة حقيقية وضحك وأجواء ليلية حلوة؟ 🔥',
+    pickPersona: 'اختر شخصيتك المفضلة بالأسفل 👇😉',
+    verifiedChat: '✅ *تم التحقق 18+* — تدردش الآن مع *{persona}* ({vibe}) 💋',
+    needVerify: '🔞 *تحقق 18+:* افتح التطبيق المصغر أو أرسل `/verify YYYY-MM-DD`! 🔓',
+  },
+};
+
+export function createTelegramBot(
+  config: BotConfig,
+  db: AppDatabase,
+  ai: AiPersonaService
+): Bot {
+  const bot = new Bot(config.token);
+  const tts = new NeuralTtsService();
+  const hasHttpsWebApp = Boolean(
+    config.webAppUrl &&
+      config.webAppUrl.startsWith('https://') &&
+      !config.webAppUrl.includes('your-domain.com')
+  );
+
+  bot.catch((err) => {
+    console.error('[Bot] Unhandled grammY error:', err.error);
+  });
+
+  if (hasHttpsWebApp && config.webAppUrl) {
+    bot.api
+      .setChatMenuButton({
+        menu_button: {
+          type: 'web_app',
+          text: 'Open Lolabab',
+          web_app: { url: config.webAppUrl },
+        },
+      })
+      .catch((err) => console.error('[Bot] Failed to set menu button:', err));
+  }
+
+  bot.api
+    .setMyShortDescription(
+      '18+ AI Companions & Live Voice Chat. Pick your match, flirt, and talk anytime.'
+    )
+    .catch((err) => console.error('[Bot] Failed to set short description:', err));
+
+  bot.api
+    .setMyDescription(
+      'Meet Lolabab (18+) — chat and talk live with unique Girl & Boy AI personas.\n\n• 6 distinct personalities with real-time memory\n• Live Voice Call & Mini App discovery\n• 5,000 free tokens every month + referral rewards\n\nTap Start to pick your persona.'
+    )
+    .catch((err) => console.error('[Bot] Failed to set description:', err));
+
+  bot.api
+    .setMyCommands([
+      { command: 'start', description: 'Start & open Mini App' },
+      { command: 'personas', description: 'Browse Girl & Boy AI personas' },
+      { command: 'lang', description: 'Switch language (EN/RU/ES/HI/DE/CH/AR)' },
+      { command: 'plans', description: 'Get AI token packs (Telegram Stars)' },
+      { command: 'invite', description: 'Invite friends (+2,500 free tokens)' },
+      { command: 'status', description: 'View balance, persona & language' },
+      { command: 'daily', description: 'Claim daily streak tokens (+500 to +1,100)' },
+      { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
+      { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
+      { command: 'memory', description: 'View or add saved AI memories' },
+      { command: 'verify', description: 'Verify 18+ age (/verify YYYY-MM-DD)' },
+      { command: 'reset', description: 'Clear current chat history' },
+      { command: 'help', description: 'Show all commands' },
+    ])
+    .catch((err) => console.error('[Bot] Failed to set commands:', err));
+
+  function buildPersonaKeyboard(): InlineKeyboard {
+    const kb = new InlineKeyboard();
+    PERSONAS.forEach((p, idx) => {
+      const icon = p.gender === 'girl' ? '👩' : '👨';
+      kb.text(`${icon} ${p.name}`, `select_persona:${p.id}`);
+      if (idx % 2 === 1) kb.row();
+    });
+    bot.catch((err) => {
+    console.error('[Bot] Unhandled grammY error:', err.error);
+  });
+
+  if (hasHttpsWebApp && config.webAppUrl) {
+      kb.row().webApp('✨ Open Mini App Discovery', config.webAppUrl);
+    }
+    return kb;
+  }
+
+  function buildPlansKeyboard(): InlineKeyboard {
+    const kb = new InlineKeyboard();
+    TOKEN_PLANS.forEach((plan) => {
+      const pop = plan.isPopular ? '🔥 ' : '';
+      const tokenLabel = plan.tokens >= 1_000_000 ? `${plan.tokens / 1_000_000}M` : `${Math.round(plan.tokens / 1000)}k`;
+      kb.text(
+        `${pop}⭐ ${plan.stars} (was ${plan.originalStars}) — ${tokenLabel} tokens`,
+        `buy_plan:${plan.id}`
+      ).row();
+    });
+    return kb;
+  }
+
+  bot.command('start', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+
+    const payload = ctx.match?.trim();
+    let referralApplied = false;
+    if (payload && payload.startsWith('ref_')) {
+      const referrerId = Number(payload.slice(4));
+      if (Number.isInteger(referrerId) && referrerId > 0) {
+        referralApplied = db.applyReferral(referrerId, ctx.from.id);
+      }
+    }
+
+    const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    const tBot = BOT_STRINGS[user.language || 'en'] || BOT_STRINGS.en;
+    const lines = [
+      tBot.welcome.replace('{name}', ctx.from.first_name),
+      ``,
+      tBot.pickPersona,
+      `_(All profiles are clearly labeled 18+ AI personas for fun, non-explicit chat.)_`,
+      ``,
+      `🪙 *Token Balance:* ${user.token_balance.toLocaleString()} tokens`,
+      referralApplied ? `🎁 *Referral bonus unlocked:* +10 bonus messages & +2,500 tokens! 🎉` : '',
+      user.age_verified
+        ? tBot.verifiedChat
+            .replace('{persona}', activePersona.name)
+            .replace('{vibe}', activePersona.vibe)
+        : tBot.needVerify,
+    ].filter(Boolean);
+
+    await ctx.reply(lines.join('\n'), {
+      parse_mode: 'Markdown',
+      reply_markup: buildPersonaKeyboard(),
+    });
+  });
+
+  bot.command('personas', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const tBot = BOT_STRINGS[user.language || 'en'] || BOT_STRINGS.en;
+    await ctx.reply(tBot.pickPersona, {
+      reply_markup: buildPersonaKeyboard(),
+    });
+  });
+
+  bot.command('lang', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const kb = new InlineKeyboard()
+      .text('🇬🇧 English', 'set_lang:en')
+      .text('🇷🇺 Русский', 'set_lang:ru')
+      .row()
+      .text('🇪🇸 Español', 'set_lang:es')
+      .text('🇮🇳 हिन्दी', 'set_lang:hi')
+      .row()
+      .text('🇩🇪 Deutsch', 'set_lang:de')
+      .text('🇨🇭 Schwiizerdütsch', 'set_lang:ch')
+      .row()
+      .text('🇸🇦 العربية', 'set_lang:ar');
+    await ctx.reply(
+      `🌍 *Choose your language* (current: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*):`,
+      { parse_mode: 'Markdown', reply_markup: kb }
+    );
+  });
+
+  bot.callbackQuery(/^set_lang:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const lang = ctx.match[1];
+    if (!SUPPORTED_LANGUAGES[lang]) {
+      await ctx.answerCallbackQuery({ text: 'Unsupported language.' });
+      return;
+    }
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    db.setUserLanguage(ctx.from.id, lang);
+    await ctx.answerCallbackQuery({ text: `Language: ${SUPPORTED_LANGUAGES[lang]}` });
+    await ctx.reply(`✅ Language set to *${SUPPORTED_LANGUAGES[lang]}*!`, {
+      parse_mode: 'Markdown',
+    });
+  });
+
+  bot.command('plans', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const msLeft = Math.max(0, user.monthly_reset_at - Date.now());
+    const daysLeft = Math.floor(msLeft / (24 * 60 * 60 * 1000));
+    const hoursLeft = Math.floor((msLeft % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+
+    const packLines = TOKEN_PLANS.map(
+      (p) =>
+        `• *${p.name}*${p.isPopular ? ' (🔥 MOST POPULAR)' : ''}: *${p.tokens.toLocaleString()} tokens* — ⭐ *${p.stars}* (was ${p.originalStars} • ${p.discountPercent}% OFF)`
+    ).join('\n');
+
+    await ctx.reply(
+      `🔥 *BIG SALE — Up to 60% OFF AI Tokens!*\n\n🪙 Your balance: *${user.token_balance.toLocaleString()} tokens*\n⏳ Next *+5,000 free monthly tokens* in: *${daysLeft}d ${hoursLeft}h*\n\n${packLines}`,
+      {
+        parse_mode: 'Markdown',
+        reply_markup: buildPlansKeyboard(),
+      }
+    );
+  });
+
+  bot.command('status', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    const msLeft = Math.max(0, user.monthly_reset_at - Date.now());
+    const daysLeft = Math.floor(msLeft / (24 * 60 * 60 * 1000));
+    const hoursLeft = Math.floor((msLeft % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+
+    await ctx.reply(
+      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +5,000 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('daily', async (ctx) => {
+    if (!ctx.from) return;
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const res = db.claimDailyReward(ctx.from.id);
+    if (!res.claimed) {
+      await ctx.reply(
+        `⏳ You already claimed today's streak reward! Current streak: *${res.streak} day(s)*. Come back tomorrow!`,
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+    await ctx.reply(
+      `🎁 *Daily Streak Claimed (Day ${res.streak}/7)!*\n+${res.tokensAdded.toLocaleString()} free tokens added!\n🪙 New balance: *${res.tokenBalance.toLocaleString()} tokens*`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('mood', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const kb = new InlineKeyboard()
+      .text('😜 Playful', 'set_mood:playful')
+      .text('💛 Caring', 'set_mood:caring')
+      .row()
+      .text('😉 Flirty', 'set_mood:flirty')
+      .text('🌙 Late-Night Deep', 'set_mood:deep');
+    await ctx.reply(
+      `🎭 *Choose Persona Mood* (current: *${user.persona_mood}*):`,
+      { parse_mode: 'Markdown', reply_markup: kb }
+    );
+  });
+
+  bot.callbackQuery(/^set_mood:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const mood = ctx.match[1];
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    db.setMood(ctx.from.id, mood);
+    await ctx.answerCallbackQuery({ text: `Mood set to ${mood}` });
+    await ctx.reply(`🎭 Mood updated to *${mood}*!`, { parse_mode: 'Markdown' });
+  });
+
+  bot.command('proactive', async (ctx) => {
+    if (!ctx.from) return;
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const enabled = db.toggleProactive(ctx.from.id);
+    await ctx.reply(
+      enabled
+        ? '🔔 *1-Hour Auto Check-Ins: ON* — Your persona will text you if you disappear for an hour!'
+        : '🔕 *1-Hour Auto Check-Ins: OFF*',
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('memory', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    const newFact = ctx.match?.trim();
+    if (newFact) {
+      db.addMemory(ctx.from.id, persona.id, newFact);
+      await ctx.reply(`🧠 Saved to *${persona.name}*'s memory: "${newFact}"`, {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
+
+    const memories = db.getMemories(ctx.from.id, persona.id);
+    const bond = db.getBondPoints(ctx.from.id, persona.id);
+    const list = memories.length
+      ? memories.map((m) => `• ${m.fact}`).join('\n')
+      : '_No saved facts yet—just chat naturally or send `/memory I love coffee`!_';
+
+    await ctx.reply(
+      `🧠 *What ${persona.name} remembers about you*\n💖 Bond Points: *${bond}*\n\n${list}`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('help', async (ctx) => {
+    await ctx.reply(
+      `✨ *Lolabab Commands*\n\n/start — Main menu & Mini App\n/personas — Switch Girl & Boy AI personas\n/lang — Switch language (EN/RU/ES/HI/DE)\n/plans — Token packs (50%–60% OFF Sale)\n/status — View your balance & settings\n/invite — Earn +2,500 free tokens per friend\n/reset — Clear current persona chat history\n\n🎙️ You can also send **voice notes** directly here or use **Live Voice** in the Mini App!`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('verify', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (user.age_verified) {
+      await ctx.reply('✅ You are already 18+ verified! Just send a message to start chatting.');
+      return;
+    }
+
+    const dob = ctx.match?.trim();
+    if (!dob) {
+      await ctx.reply(
+        'Please send your birth date in `YYYY-MM-DD` format, e.g.:\n`/verify 2000-05-14`',
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+
+    if (!isAtLeast18(dob)) {
+      await ctx.reply(
+        'Sorry, you must be at least 18 years old (and use `YYYY-MM-DD` format) to use this service.',
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+
+    db.verifyUserAge(ctx.from.id, dob);
+    await ctx.reply('✅ Age verified (18+)! Pick a persona with /personas or send a message now.');
+  });
+
+  bot.command('invite', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const botUsername = ctx.me.username;
+    const inviteLink = `https://t.me/${botUsername}?start=ref_${ctx.from.id}`;
+    const count = db.getReferralCount(ctx.from.id);
+
+    await ctx.reply(
+      `🚀 *Invite Friends & Earn Free Tokens*\n\nShare your personal link:\n${inviteLink}\n\n• Each friend who joins gives you both *+2,500 tokens & +10 bonus messages*\n• Total friends invited: *${count}*\n• Token balance: *${user.token_balance.toLocaleString()}*`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('reset', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    db.clearMessages(ctx.from.id, user.active_persona_id);
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.reply(`🧹 Cleared your chat history with *${persona.name}*. Say hi to start fresh!`, {
+      parse_mode: 'Markdown',
+    });
+  });
+
+  bot.callbackQuery(/^buy_plan:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const plan = getPlanById(ctx.match[1]);
+    if (!plan) {
+      await ctx.answerCallbackQuery({ text: 'Plan not found.' });
+      return;
+    }
+    await ctx.answerCallbackQuery();
+    await ctx.replyWithInvoice(
+      plan.name,
+      plan.description,
+      `plan:${plan.id}:${ctx.from.id}`,
+      'XTR',
+      [{ label: `${plan.tokens.toLocaleString()} AI Tokens`, amount: plan.stars }]
+    );
+  });
+
+  bot.on('pre_checkout_query', async (ctx) => {
+    const payload = ctx.preCheckoutQuery.invoice_payload;
+    const [, planId] = payload.split(':');
+    const plan = getPlanById(planId);
+    if (!plan) {
+      await ctx.answerPreCheckoutQuery(false, 'Invalid token plan.');
+      return;
+    }
+    await ctx.answerPreCheckoutQuery(true);
+  });
+
+  bot.on('message:successful_payment', async (ctx) => {
+    if (!ctx.from) return;
+    const payment = ctx.message.successful_payment;
+    const [, planId] = payment.invoice_payload.split(':');
+    const plan = getPlanById(planId);
+    if (!plan) return;
+
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const credited = db.creditTokensFromPayment(
+      ctx.from.id,
+      plan.id,
+      plan.stars,
+      plan.tokens,
+      payment.telegram_payment_charge_id
+    );
+    const user = db.getUser(ctx.from.id)!;
+    if (credited) {
+      await ctx.reply(
+        `🎉 Payment received! Added *+${plan.tokens.toLocaleString()} tokens* (${plan.name}).\nNew balance: *${user.token_balance.toLocaleString()} tokens*.`,
+        { parse_mode: 'Markdown' }
+      );
+    }
+  });
+
+  bot.callbackQuery(/^select_persona:(.+)$/, async (ctx) => {
+    if (!ctx.from) return;
+    const personaId = ctx.match[1];
+    const persona = getPersonaById(personaId);
+    if (!persona) {
+      await ctx.answerCallbackQuery({ text: 'Persona not found.' });
+      return;
+    }
+
+    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    db.setActivePersona(ctx.from.id, persona.id);
+    await ctx.answerCallbackQuery({ text: `Switched to ${persona.name}` });
+
+    const icon = persona.gender === 'girl' ? '👩' : '👨';
+    const caption = `${icon} *${persona.name}* (${persona.age}, ${persona.city})\n_${persona.vibe}_\n\n${persona.bio}\n\nSend a message to start chatting!`;
+    const localPhoto = path.resolve(process.cwd(), 'public', persona.avatarUrl.replace(/^\//, ''));
+    if (fs.existsSync(localPhoto)) {
+      await ctx.replyWithPhoto(new InputFile(localPhoto), {
+        caption,
+        parse_mode: 'Markdown',
+      });
+    } else {
+      await ctx.reply(caption, { parse_mode: 'Markdown' });
+    }
+  });
+
+  bot.on('message:text', async (ctx) => {
+    if (!ctx.from) return;
+    const text = ctx.message.text;
+    if (text.startsWith('/')) return;
+
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!user.age_verified) {
+      await ctx.reply(
+        '🔞 Please verify that you are 18+ first using `/verify YYYY-MM-DD` (for example `/verify 2000-05-14`) or via the Mini App.',
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+
+    const safety = checkMessageSafety(text);
+    if (!safety.allowed) {
+      await ctx.reply(`⚠️ ${safety.reason}`);
+      return;
+    }
+
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply(
+        '🪙 You are out of AI tokens! Tap /plans to top up with Telegram Stars or /invite friends for +2,500 free tokens each.'
+      );
+      return;
+    }
+
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.replyWithChatAction('typing');
+
+    const autoFact = ai.extractMemoryFact(text);
+    if (autoFact) {
+      db.addMemory(ctx.from.id, persona.id, autoFact);
+    }
+    const memories = db.getMemories(ctx.from.id, persona.id).map((m) => m.fact);
+    const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
+    const history = db.getRecentMessages(ctx.from.id, persona.id, 14);
+    const { reply, tokensUsed } = await ai.generateReply(
+      persona,
+      history,
+      text,
+      ctx.from.first_name,
+      user.language || 'en',
+      memories,
+      bondPoints,
+      user.persona_mood || 'playful'
+    );
+
+    db.deductTokens(ctx.from.id, tokensUsed);
+    db.recordMessage(ctx.from.id, persona.id, 'user', text);
+    db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
+
+    await ctx.reply(reply);
+  });
+
+  bot.on('message:voice', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!user.age_verified) {
+      await ctx.reply(
+        '🔞 Please verify that you are 18+ first using `/verify YYYY-MM-DD`.',
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply(
+        '🪙 You are out of AI tokens! Tap /plans to top up or /invite friends for +2,500 free tokens each.'
+      );
+      return;
+    }
+
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.replyWithChatAction('typing');
+
+    try {
+      const file = await ctx.getFile();
+      const fileUrl = `https://api.telegram.org/file/bot${config.token}/${file.file_path}`;
+      const audioRes = await fetch(fileUrl);
+      const arrayBuf = await audioRes.arrayBuffer();
+      const audioBase64 = Buffer.from(arrayBuf).toString('base64');
+
+      const history = db.getRecentMessages(ctx.from.id, persona.id, 14);
+      const result = await ai.generateReplyFromAudio(
+        persona,
+        history,
+        audioBase64,
+        'audio/ogg',
+        ctx.from.first_name,
+        user.language || 'en'
+      );
+
+      db.deductTokens(ctx.from.id, result.tokensUsed);
+      db.incrementBond(ctx.from.id, persona.id, 8);
+      db.recordMessage(ctx.from.id, persona.id, 'user', '🎙️ Voice note');
+      db.recordMessage(ctx.from.id, persona.id, 'assistant', result.reply);
+
+      try {
+        await ctx.replyWithChatAction('record_voice');
+        const mp3 = await tts.synthesizeMp3(
+          result.reply,
+          persona.gender,
+          user.language || 'en',
+          'sultry'
+        );
+        await ctx.replyWithVoice(new InputFile(mp3, 'reply.mp3'), {
+          caption: result.reply,
+        });
+      } catch {
+        await ctx.reply(result.reply);
+      }
+    } catch (err) {
+      console.error('[Bot] Voice note error:', err);
+      await ctx.reply('Sorry, I could not hear that voice note clearly—mind sending it again?');
+    }
+  });
+
+  return bot;
+}

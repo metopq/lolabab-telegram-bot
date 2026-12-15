@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#a855f7"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs>
+  <rect width="160" height="160" rx="36" fill="url(#g)"/>
+  <circle cx="80" cy="64" r="30" fill="#f7d5c5"/>
+  <path d="M42 66c0-26 16-42 38-42s38 16 38 42c-10-16-22-22-38-22s-28 6-38 22z" fill="#4a2511"/>
+  <path d="M32 150c6-28 24-44 48-44s42 16 48 44z" fill="#ffffff" fill-opacity="0.92"/>
+  <text x="80" y="140" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="#7e22ce">ELENA</text>
+</svg>

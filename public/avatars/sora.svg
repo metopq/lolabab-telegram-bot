@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ec4899"/><stop offset="100%" stop-color="#f43f5e"/></linearGradient></defs>
+  <rect width="160" height="160" rx="36" fill="url(#g)"/>
+  <circle cx="80" cy="64" r="30" fill="#fde2d4"/>
+  <path d="M44 60c2-24 16-38 36-38s34 14 36 38c-10-12-22-18-36-18s-26 6-36 18z" fill="#1e1b4b"/>
+  <path d="M32 150c6-28 24-44 48-44s42 16 48 44z" fill="#ffffff" fill-opacity="0.92"/>
+  <text x="80" y="140" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="700" fill="#db2777">SORA</text>
+</svg>

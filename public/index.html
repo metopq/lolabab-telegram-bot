@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lolabab 18+ — AI Personas & Live Voice</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Lolabab <small class="badge-18">18+</small></span>
+      </div>
+      <div class="topbar-right">
+        <select id="langSelect" class="lang-select" title="Language">
+          <option value="en">🇬🇧 EN</option>
+          <option value="ru">🇷🇺 RU</option>
+          <option value="es">🇪🇸 ES</option>
+          <option value="hi">🇮🇳 HI</option>
+          <option value="de">🇩🇪 DE</option>
+          <option value="ch">🇨🇭 CH</option>
+          <option value="ar">🇸🇦 AR</option>
+        </select>
+        <div class="quota-pill" id="quotaPill">-- tokens</div>
+      </div>
+    </header>
+
+    <!-- Age Verification Gate -->
+    <section id="ageGateView" class="card gate-card hidden">
+      <h1 data-i18n="gateTitle">18+ Age Verification</h1>
+      <p class="muted" data-i18n="gateDesc">
+        Lolabab features fictional 18+ AI personas for friendly social chat and live voice calls.
+        Please confirm your date of birth to continue.
+      </p>
+      <label class="field-label" for="dobInput" data-i18n="dobLabel">Date of Birth</label>
+      <input id="dobInput" type="date" class="input" />
+      <label class="checkbox-row">
+        <input id="termsCheckbox" type="checkbox" />
+        <span data-i18n="termsText">I confirm I am 18+ and agree to friendly, non-explicit social chat rules.</span>
+      </label>
+      <div id="gateError" class="error-text hidden"></div>
+      <button id="verifyBtn" class="btn primary full" data-i18n="verifyBtn">Verify &amp; Enter</button>
+    </section>
+
+    <!-- Main Discovery + Chat Tabs -->
+    <main id="mainView" class="hidden">
+      <nav class="tabs">
+        <button class="tab active" data-tab="discover" data-i18n="tabDiscover">Discover</button>
+        <button class="tab" data-tab="chat" data-i18n="tabChat">Chat</button>
+        <button class="tab" data-tab="plans" data-i18n="tabPlans">Plans</button>
+        <button class="tab" data-tab="invite" data-i18n="tabInvite">Invite</button>
+      </nav>
+
+      <!-- Discover View -->
+      <section id="discoverTab" class="tab-panel">
+        <div class="filter-row">
+          <button class="chip active" data-gender="all" data-i18n="filterAll">All</button>
+          <button class="chip" data-gender="girl" data-i18n="filterGirls">Girls</button>
+          <button class="chip" data-gender="boy" data-i18n="filterBoys">Boys</button>
+        </div>
+        <div id="personaGrid" class="persona-grid"></div>
+      </section>
+
+      <!-- Chat View -->
+      <section id="chatTab" class="tab-panel hidden">
+        <div id="chatHeader" class="chat-header"></div>
+        <div class="filter-row" id="moodBar" style="margin-bottom:8px;">
+          <button class="chip active" data-mood="playful" data-i18n="moodPlayful">😜 Playful</button>
+          <button class="chip" data-mood="caring" data-i18n="moodCaring">💛 Caring</button>
+          <button class="chip" data-mood="flirty" data-i18n="moodFlirty">😉 Flirty</button>
+          <button class="chip" data-mood="deep" data-i18n="moodDeep">🌙 Deep</button>
+        </div>
+        <div id="chatMessages" class="chat-messages"></div>
+        <div id="chatError" class="error-text hidden"></div>
+        <form id="chatForm" class="chat-input-bar">
+          <input id="chatInput" type="text" class="input" placeholder="Say something..." autocomplete="off" />
+          <button type="submit" class="btn primary" data-i18n="sendBtn">Send</button>
+        </form>
+      </section>
+
+      <!-- Plans View -->
+      <section id="plansTab" class="tab-panel hidden">
+        <div class="sale-banner">
+          <div>
+            <strong data-i18n="saleBannerTitle">🔥 BIG SALE — UP TO 60% OFF</strong>
+            <div class="sale-sub"><span data-i18n="saleEndsIn">Flash offer ends in</span> <span id="saleTimer">--:--:--</span></div>
+          </div>
+          <span class="sale-pill" data-i18n="limitedPill">LIMITED</span>
+        </div>
+        <div class="monthly-timer-card">
+          <span data-i18n="monthlyTimerLabel">🎁 Next +5,000 free monthly tokens in:</span>
+          <strong id="monthlyTimer">--d --h --m --s</strong>
+        </div>
+        <button id="dailyClaimBtn" class="btn primary full" style="margin-bottom:10px;" data-i18n="dailyClaimBtn">🎁 Claim Daily Streak Bonus</button>
+        <div class="card invite-card">
+          <h2 data-i18n="plansTitle">AI Token Packs</h2>
+          <p class="muted" data-i18n="plansDesc">
+            Top up your token balance with Telegram Stars to chat and use Live Voice with any 18+ persona.
+          </p>
+          <div id="plansList" class="plans-list"></div>
+          <div id="plansError" class="error-text hidden"></div>
+        </div>
+      </section>
+
+      <!-- Invite View -->
+      <section id="inviteTab" class="tab-panel hidden">
+        <div class="card invite-card">
+          <h2 data-i18n="inviteTitle">Invite Friends, Get Free Tokens</h2>
+          <p class="muted" data-i18n="inviteDesc">
+            Every friend who joins with your link gives both of you +2,500 bonus tokens.
+          </p>
+          <div class="stat-row">
+            <div class="stat-box">
+              <span class="stat-num" id="referralCount">0</span>
+              <span class="stat-label" data-i18n="friendsInvited">Friends Invited</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num" id="remainingCount">0</span>
+              <span class="stat-label" data-i18n="tokensLeft">Tokens Left</span>
+            </div>
+          </div>
+          <input id="referralLinkInput" class="input" readonly />
+          <button id="copyInviteBtn" class="btn primary full" data-i18n="copyInviteBtn">Copy Invite Link</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Live Voice Call Overlay -->
+    <div id="voiceOverlay" class="voice-overlay hidden">
+      <div class="voice-card">
+        <div class="voice-top">
+          <span class="ai-tag" data-i18n="voiceTopTag">LIVE VOICE • AI PERSONA</span>
+          <button id="closeVoiceBtn" class="btn-ghost">✕</button>
+        </div>
+        <div class="voice-orb-wrap" id="voiceOrbWrap">
+          <div class="voice-ring"></div>
+          <img id="voiceAvatar" class="voice-avatar" src="/avatars/maya.jpg" alt="Persona" />
+        </div>
+        <h2 id="voicePersonaName" class="voice-name">Maya Lin</h2>
+        <p id="voiceStatus" class="voice-status" data-i18n="voiceTapHint">Tap Mic to start talking</p>
+        <div class="voice-style-row">
+          <label for="voiceStyleSelect" class="voice-style-label" data-i18n="voiceLabel">Voice:</label>
+          <select id="voiceStyleSelect" class="voice-select">
+            <option value="sultry" data-i18n="voiceSultry">Sultry &amp; Intimate (Recommended)</option>
+            <option value="warm" data-i18n="voiceWarm">Warm &amp; Soft</option>
+            <option value="playful" data-i18n="voicePlayful">Playful &amp; Bright</option>
+          </select>
+        </div>
+        <div id="voiceTranscript" class="voice-transcript"></div>
+        <div class="voice-quick-prompts" id="voiceQuickPrompts">
+          <button class="chip" data-voice-prompt="Hey! How is your day going?" data-i18n="quickPrompt1">Hey! How's your day?</button>
+          <button class="chip" data-voice-prompt="Tell me a little about yourself" data-i18n="quickPrompt2">Tell me about yourself</button>
+        </div>
+        <div class="voice-controls">
+          <button id="voiceMicBtn" class="btn primary voice-btn" data-i18n="startVoiceBtn">🎙️ Start Live Talk</button>
+          <button id="voiceEndBtn" class="btn danger voice-btn" data-i18n="endCallBtn">End Call</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Memory & Bond Modal -->
+    <div id="memoryOverlay" class="voice-overlay hidden">
+      <div class="voice-card" style="text-align:left;">
+        <div class="voice-top">
+          <span class="ai-tag" id="bondBadge">💖 Bond: 0 pts</span>
+          <button id="closeMemoryBtn" class="btn-ghost">✕</button>
+        </div>
+        <h2 style="margin:0 0 6px;font-size:18px;" id="memoryModalTitle" data-i18n="memoryModalTitle">Saved Memories</h2>
+        <p class="muted" style="margin:0 0 10px;font-size:12px;" data-i18n="memoryDesc">
+          Facts remembered across chats. Add or remove anything anytime.
+        </p>
+        <form id="addMemoryForm" class="chat-input-bar" style="margin-bottom:10px;">
+          <input id="memoryInput" type="text" class="input" placeholder="e.g. I work in tech, love sushi..." />
+          <button type="submit" class="btn primary">+</button>
+        </form>
+        <div id="memoryList" class="plans-list" style="max-height:220px;overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
