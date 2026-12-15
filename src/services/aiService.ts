@@ -72,8 +72,8 @@ export class AiPersonaService {
     ) || userMessage.trim().split(/\s+/).length <= 2;
 
     const dryHint = isDryReply
-      ? `\nThe user gave a super short/dry reply ("${userMessage.trim()}"). Playfully tease them for being quiet or brief, and immediately ask a fun, intriguing question to pull them back in.`
-      : `\nAlways end with a playful question or hook so the user wants to reply.`;
+      ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
+      : '';
 
     const contents = [
       ...history.map((msg) => ({
@@ -92,7 +92,7 @@ export class AiPersonaService {
           model: this.model,
           contents,
           config: {
-            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Keep it 1–2 short, complete, magnetic sentences (MAX 28 WORDS) with a playful hook or question so they want to keep texting.`,
+            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
             temperature: 0.9,
             maxOutputTokens: 80,
           },
