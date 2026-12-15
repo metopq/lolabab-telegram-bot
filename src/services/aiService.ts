@@ -92,9 +92,9 @@ export class AiPersonaService {
           model: this.model,
           contents,
           config: {
-            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. STRICT LIMIT: 1 short sentence, MAX 12–15 WORDS. Even if teased or insulted, clap back playfully in 1 short sentence.`,
-            temperature: 0.88,
-            maxOutputTokens: 45,
+            systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Current mood: ${mood}. Relationship vibe: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Keep it 1–2 short, magnetic sentences (MAX 22 WORDS) with a playful hook or question so they want to keep texting.`,
+            temperature: 0.9,
+            maxOutputTokens: 60,
           },
         })
       );
@@ -109,7 +109,7 @@ export class AiPersonaService {
       const rawReply = safety.allowed
         ? text
         : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
-      const finalReply = this.clampToShortReply(rawReply, 18);
+      const finalReply = this.clampToShortReply(rawReply, 24);
 
       const tokensUsed = Math.max(
         15,
@@ -265,10 +265,10 @@ export class AiPersonaService {
     throw lastErr;
   }
 
-  clampToShortReply(text: string, maxWords = 18): string {
-    const singleLine = text.replace(/\s+/g, ' ').trim();
-    const firstSentenceMatch = singleLine.match(/^[^.!?]+[.!?]/);
-    const candidate = firstSentenceMatch ? firstSentenceMatch[0].trim() : singleLine;
+  clampToShortReply(text: string, maxWords = 24): string {
+    const singleLine = text.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    const sentences = singleLine.match(/[^.!?]+[.!?]+/g);
+    const candidate = sentences ? sentences.slice(0, 2).join(' ').trim() : singleLine;
     const words = candidate.split(' ');
     if (words.length <= maxWords) return candidate;
     return `${words.slice(0, maxWords).join(' ').replace(/[,;:-]+$/, '')}?`;
