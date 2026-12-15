@@ -304,7 +304,11 @@ export class AiPersonaService {
   }
 
   clampToShortReply(text: string, maxWords = 24): string {
-    const singleLine = text.replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
+    const singleLine = text
+      .replace(/\*+/g, '')
+      .replace(/\s*—\s*/g, ', ')
+      .replace(/\s+/g, ' ')
+      .trim();
     const sentences = singleLine.match(/[^.!?]+[.!?]+/g);
     const candidate = sentences ? sentences.slice(0, 2).join(' ').trim() : singleLine;
     const words = candidate.split(' ');
