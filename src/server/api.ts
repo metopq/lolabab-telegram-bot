@@ -41,7 +41,7 @@ export function createApiServer(
     });
   });
 
-  if (config.bot && process.env.WEBHOOK_URL) {
+  if (config.bot) {
     app.post('/telegram/webhook', webhookCallback(config.bot, 'express'));
   }
 
