@@ -18,8 +18,17 @@ export interface AiReplyResult {
   tokensUsed: number;
 }
 
+interface OpenAiCompatProvider {
+  name: string;
+  url: string;
+  apiKey: string;
+  model: string;
+}
+
 export class AiPersonaService {
   private client: GoogleGenAI | null;
+  private secondaryGeminiClient: GoogleGenAI | null;
+  private compatProviders: OpenAiCompatProvider[];
   private model: string;
 
   constructor(apiKey?: string, model = 'gemini-3.5-flash-lite') {
@@ -28,15 +37,67 @@ export class AiPersonaService {
       trimmed && trimmed !== 'your_gemini_api_key_here'
         ? new GoogleGenAI({ apiKey: trimmed })
         : null;
+    const secondaryKey = process.env.GEMINI_API_KEY_2?.trim();
+    this.secondaryGeminiClient =
+      secondaryKey && secondaryKey !== trimmed && secondaryKey !== 'your_gemini_api_key_here'
+        ? new GoogleGenAI({ apiKey: secondaryKey })
+        : null;
+
+    this.compatProviders = [];
+    const groqKey = process.env.GROQ_API_KEY?.trim();
+    if (groqKey) {
+      this.compatProviders.push({
+        name: 'Groq',
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: groqKey,
+        model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+      });
+    }
+    const cerebrasKey = process.env.CEREBRAS_API_KEY?.trim();
+    if (cerebrasKey) {
+      this.compatProviders.push({
+        name: 'Cerebras',
+        url: 'https://api.cerebras.ai/v1/chat/completions',
+        apiKey: cerebrasKey,
+        model: process.env.CEREBRAS_MODEL?.trim() || 'llama-3.3-70b',
+      });
+    }
+    const openrouterKey = process.env.OPENROUTER_API_KEY?.trim();
+    if (openrouterKey) {
+      this.compatProviders.push({
+        name: 'OpenRouter',
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        apiKey: openrouterKey,
+        model: process.env.OPENROUTER_MODEL?.trim() || 'meta-llama/llama-3.3-70b-instruct:free',
+      });
+    }
+    const mistralKey = process.env.MISTRAL_API_KEY?.trim();
+    if (mistralKey) {
+      this.compatProviders.push({
+        name: 'Mistral',
+        url: 'https://api.mistral.ai/v1/chat/completions',
+        apiKey: mistralKey,
+        model: process.env.MISTRAL_MODEL?.trim() || 'mistral-small-latest',
+      });
+    }
+
     this.model = model;
   }
 
   get isLiveAiEnabled(): boolean {
-    return this.client !== null;
+    return (
+      this.client !== null ||
+      this.secondaryGeminiClient !== null ||
+      this.compatProviders.length > 0
+    );
   }
 
   get activeProviderName(): string {
-    return `Gemini (${this.model})`;
+    const names: string[] = [];
+    if (this.client) names.push(`Gemini (${this.model})`);
+    if (this.secondaryGeminiClient) names.push('Gemini-2');
+    for (const p of this.compatProviders) names.push(p.name);
+    return names.join(' -> ') || 'Fallback';
   }
 
   async generateReply(
@@ -75,6 +136,13 @@ export class AiPersonaService {
       ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
       : '';
 
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`;
+
+    if (!this.isLiveAiEnabled) {
+      const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
+      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+    }
+
     const contents = [
       ...history.map((msg) => ({
         role: msg.role === 'assistant' ? 'model' : 'user',
@@ -86,68 +154,136 @@ export class AiPersonaService {
       },
     ];
 
-    try {
-      const modelsToTry = Array.from(
-        new Set([
-          this.model,
-          'gemini-3.5-flash-lite',
-          'gemini-3.5-flash',
-          'gemini-3.8-flash',
-        ])
-      );
-      let response: Awaited<ReturnType<typeof this.client.models.generateContent>> | null = null;
-      let lastModelErr: unknown;
+    const geminiClients = [this.client, this.secondaryGeminiClient].filter(
+      (c): c is GoogleGenAI => c !== null
+    );
+    const modelsToTry = Array.from(
+      new Set([
+        this.model,
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-3.8-flash',
+      ])
+    );
+
+    let text: string | undefined;
+    let lastModelErr: unknown;
+
+    for (const gClient of geminiClients) {
       for (const modelName of modelsToTry) {
         try {
           const isLite = modelName.includes('lite');
-          response = await this.callGeminiWithRetry(async () =>
-            this.client!.models.generateContent({
+          const response = await this.callGeminiWithRetry(async () =>
+            gClient.models.generateContent({
               model: modelName,
               contents,
               config: {
-                systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
+                systemInstruction,
                 temperature: 0.9,
                 maxOutputTokens: 200,
                 ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
               },
             })
           );
-          break;
+          const parts = response.candidates?.[0]?.content?.parts ?? [];
+          const nonThoughtText = parts
+            .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join(' ')
+            .trim();
+          const candidate = nonThoughtText || response.text?.trim();
+          if (candidate) {
+            text = candidate;
+            break;
+          }
         } catch (modelErr) {
           lastModelErr = modelErr;
         }
       }
-      if (!response) throw lastModelErr;
+      if (text) break;
+    }
 
-      const parts = response.candidates?.[0]?.content?.parts ?? [];
-      const nonThoughtText = parts
-        .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join(' ')
-        .trim();
-      const text = nonThoughtText || response.text?.trim();
-      if (!text) {
-        const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-        return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+    if (!text && this.compatProviders.length > 0) {
+      for (const provider of this.compatProviders) {
+        try {
+          const candidate = await this.callOpenAiCompatibleProvider(
+            provider,
+            systemInstruction,
+            history,
+            userMessage
+          );
+          if (candidate) {
+            text = candidate;
+            break;
+          }
+        } catch (provErr) {
+          lastModelErr = provErr;
+          console.warn(`[AI] ${provider.name} failover error:`, provErr);
+        }
       }
+    }
 
-      const safety = checkMessageSafety(text);
-      const rawReply = safety.allowed
-        ? text
-        : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
-      const finalReply = this.clampToShortReply(rawReply, 30);
-
-      const tokensUsed = Math.max(
-        100,
-        Math.ceil((userMessage.length + finalReply.length) / 2) + 80
-      );
-
-      return { reply: finalReply, tokensUsed };
-    } catch (err) {
-      console.error('[AI] Gemini API error, falling back to smart reply:', err);
+    if (!text) {
+      if (lastModelErr) {
+        console.error('[AI] All providers failed, falling back to smart reply:', lastModelErr);
+      }
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
       return { reply, tokensUsed: Math.max(80, Math.ceil((userMessage.length + reply.length) / 2) + 65) };
     }
+
+    const safety = checkMessageSafety(text);
+    const rawReply = safety.allowed
+      ? text
+      : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
+    const finalReply = this.clampToShortReply(rawReply, 30);
+
+    const tokensUsed = Math.max(
+      100,
+      Math.ceil((userMessage.length + finalReply.length) / 2) + 80
+    );
+
+    return { reply: finalReply, tokensUsed };
+  }
+
+  private async callOpenAiCompatibleProvider(
+    provider: OpenAiCompatProvider,
+    systemInstruction: string,
+    history: ChatMessageRecord[],
+    userMessage: string
+  ): Promise<string> {
+    const messages = [
+      { role: 'system', content: systemInstruction },
+      ...history.slice(-14).map((msg) => ({
+        role: msg.role === 'assistant' ? 'assistant' : 'user',
+        content: msg.content,
+      })),
+      { role: 'user', content: userMessage },
+    ];
+
+    const res = await fetch(provider.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${provider.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        messages,
+        temperature: 0.9,
+        max_tokens: 120,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`${provider.name} HTTP ${res.status}: ${errBody.slice(0, 150)}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return data.choices?.[0]?.message?.content?.trim() || '';
   }
 
   async generateReplyFromAudio(
