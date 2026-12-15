@@ -799,7 +799,7 @@ function renderChatHeader(rawPersona) {
     <div style="display:flex;gap:6px;align-items:center;">
       <button id="openMemoryBtn" class="btn-ghost" title="Saved Memories & Bond">🧠</button>
       <button id="clearChatBtn" class="btn-ghost" title="Clear chat">🧹</button>
-      <button id="openVoiceBtn" class="voice-launch-btn">${t('liveVoiceBtn')}</button>
+      <button id="openVoiceBtn" class="voice-launch-btn">${currentUser?.isVip ? t('liveVoiceBtn') : '🔒 VIP Voice ($5)'}</button>
     </div>
   `;
   document.getElementById('openMemoryBtn').addEventListener('click', openMemoryModal);
@@ -823,7 +823,13 @@ function appendAssistantBubble(text) {
   speakBtn.className = 'speak-btn';
   speakBtn.title = 'Listen';
   speakBtn.textContent = '🔊';
-  speakBtn.addEventListener('click', () => speakText(text, persona));
+  speakBtn.addEventListener('click', () => {
+    if (!currentUser?.isVip) {
+      switchTab('plans');
+      return;
+    }
+    speakText(text, persona);
+  });
   wrapper.appendChild(span);
   wrapper.appendChild(speakBtn);
   chatMessages.appendChild(wrapper);
@@ -953,6 +959,12 @@ document.getElementById('addMemoryForm').addEventListener('submit', async (e) =>
 });
 
 async function sendVoicePromptText(spoken) {
+  if (!currentUser?.isVip) {
+    stopLiveCall();
+    voiceOverlay.classList.add('hidden');
+    switchTab('plans');
+    return;
+  }
   const persona = getActivePersona();
   voiceTranscript.innerHTML = `<strong>You:</strong> ${escapeHtml(spoken)}<br/>`;
   voiceStatus.textContent = `${persona.name} is thinking...`;
@@ -1048,7 +1060,10 @@ async function toggleMediaRecorderFallback() {
 }
 
 function listenOnceAndReply() {
-  if (!liveCallActive) return;
+  if (!liveCallActive || !currentUser?.isVip) {
+    stopLiveCall();
+    return;
+  }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
     liveCallActive = false;
