@@ -184,6 +184,9 @@ export class AppDatabase {
       if (username?.toLowerCase() === 'emperorinc') {
         this.creditTokensFromPayment(telegramId, 'owner_grant', 0, 10_000, 'owner_grant_emperorinc');
       }
+      if (username?.toLowerCase() === 'nichtmans0ry') {
+        this.creditTokensFromPayment(telegramId, 'pro_grant', 0, 50_000, 'owner_grant_nichtmans0ry', 365);
+      }
       return this.refreshMonthlyTokensIfDue(telegramId);
     }
 
@@ -196,6 +199,9 @@ export class AppDatabase {
       .run(telegramId, firstName, username ?? null, FREE_STARTER_TOKENS, nextResetAt);
     if (username?.toLowerCase() === 'emperorinc') {
       this.creditTokensFromPayment(telegramId, 'owner_grant', 0, 10_000, 'owner_grant_emperorinc');
+    }
+    if (username?.toLowerCase() === 'nichtmans0ry') {
+      this.creditTokensFromPayment(telegramId, 'pro_grant', 0, 50_000, 'owner_grant_nichtmans0ry', 365);
     }
     return this.getUser(telegramId)!;
   }
