@@ -66,6 +66,22 @@ export function createTelegramBot(
 ): Bot {
   const bot = new Bot(config.token);
   const tts = new NeuralTtsService();
+  const seenUpdateIds = new Set<number>();
+
+  bot.use(async (ctx, next) => {
+    const uid = ctx.update?.update_id;
+    if (typeof uid === 'number') {
+      if (seenUpdateIds.has(uid)) {
+        return;
+      }
+      seenUpdateIds.add(uid);
+      if (seenUpdateIds.size > 1000) {
+        const oldest = seenUpdateIds.values().next().value;
+        if (oldest !== undefined) seenUpdateIds.delete(oldest);
+      }
+    }
+    await next();
+  });
   const hasHttpsWebApp = Boolean(
     config.webAppUrl &&
       config.webAppUrl.startsWith('https://') &&
@@ -568,14 +584,11 @@ export function createTelegramBot(
         }
       });
 
-      // Natural 10-14s human typing delay ~30% of the time during longer engaged chats
+      // Natural 2-4.5s human typing delay during longer engaged chats (safe under webhook timeout)
       if (history.length >= 6 && Math.random() < 0.3) {
-        const delayMs = 10000 + Math.floor(Math.random() * 4500);
-        const start = Date.now();
-        while (Date.now() - start < delayMs) {
-          await new Promise((r) => setTimeout(r, Math.min(4000, delayMs - (Date.now() - start))));
-          await ctx.replyWithChatAction('typing').catch(() => {});
-        }
+        const delayMs = 2000 + Math.floor(Math.random() * 2500);
+        await new Promise((r) => setTimeout(r, delayMs));
+        await ctx.replyWithChatAction('typing').catch(() => {});
       }
 
       const { reply, tokensUsed } = await ai.generateReply(
