@@ -303,7 +303,7 @@ export function createApiServer(
     if (autoFact) {
       db.addMemory(user.telegram_id, persona.id, autoFact);
     }
-    const memories = db.getMemories(user.telegram_id, persona.id).map((m) => m.fact);
+    const memories = db.getAllUserMemories(user.telegram_id, 50).map((m) => m.fact);
     const bondPoints = db.incrementBond(user.telegram_id, persona.id, 5);
     const history = db.getRecentMessages(user.telegram_id, persona.id, 30);
 

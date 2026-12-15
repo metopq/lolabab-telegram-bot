@@ -205,6 +205,9 @@ export function createTelegramBot(
     }
 
     const tBot = BOT_STRINGS[user.language || 'en'] || BOT_STRINGS.en;
+    const prevHistory = db.getRecentMessages(ctx.from.id, activePersona.id, 6);
+    const prevMemories = db.getAllUserMemories(ctx.from.id, 20).map((m) => m.fact);
+
     const lines = [
       tBot.welcome.replace('{name}', escapeMd(ctx.from.first_name)),
       ``,
@@ -222,6 +225,26 @@ export function createTelegramBot(
       parse_mode: 'Markdown',
       reply_markup: buildPersonaKeyboard(),
     });
+
+    // If user previously chatted or deleted & restarted the bot, continue the conversation naturally
+    if (prevHistory.length > 0 || prevMemories.length > 0) {
+      try {
+        const cont = await ai.generateReply(
+          activePersona,
+          prevHistory,
+          '(User reopened or restarted the chat—warmly welcome them back by name, reference something you remember about them, and continue the conversation naturally!)',
+          ctx.from.first_name,
+          user.language || 'en',
+          prevMemories,
+          db.getBondPoints(ctx.from.id, activePersona.id),
+          user.persona_mood || 'playful'
+        );
+        db.recordMessage(ctx.from.id, activePersona.id, 'assistant', cont.reply);
+        await ctx.reply(cont.reply);
+      } catch {
+        // Ignore non-critical continuation errors on /start
+      }
+    }
   });
 
   bot.command('personas', async (ctx) => {
@@ -680,7 +703,7 @@ export function createTelegramBot(
       if (autoFact) {
         db.addMemory(ctx.from.id, persona.id, autoFact);
       }
-      const memories = db.getMemories(ctx.from.id, persona.id).map((m) => m.fact);
+      const memories = db.getAllUserMemories(ctx.from.id, 50).map((m) => m.fact);
       const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
       const history = db.getRecentMessages(ctx.from.id, persona.id, 30);
 

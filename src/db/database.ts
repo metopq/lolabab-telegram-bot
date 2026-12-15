@@ -547,6 +547,14 @@ export class AppDatabase {
       .all(telegramId, personaId) as Array<{ id: number; fact: string }>;
   }
 
+  getAllUserMemories(telegramId: number, limit = 50): Array<{ id: number; fact: string }> {
+    return this.db
+      .prepare(
+        'SELECT MIN(id) as id, fact FROM memories WHERE telegram_id = ? GROUP BY LOWER(fact) ORDER BY MAX(id) DESC LIMIT ?'
+      )
+      .all(telegramId, limit) as Array<{ id: number; fact: string }>;
+  }
+
   addMemory(telegramId: number, personaId: string, fact: string): number {
     const clean = fact.trim().slice(0, 200);
     if (!clean) return 0;
