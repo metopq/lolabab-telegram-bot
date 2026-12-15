@@ -389,9 +389,12 @@ export class AppDatabase {
     delta: number
   ): { found: boolean; username: string; newBalance: number; telegramId?: number } {
     const clean = rawUsername.trim().replace(/^@/, '');
-    const user = this.db
-      .prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)')
-      .get(clean) as UserRecord | undefined;
+    const isNumericId = /^\d+$/.test(clean);
+    const user = (isNumericId
+      ? this.db.prepare('SELECT * FROM users WHERE telegram_id = ?').get(Number(clean))
+      : this.db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(clean)) as
+      | UserRecord
+      | undefined;
     if (!user) {
       return { found: false, username: clean, newBalance: 0 };
     }

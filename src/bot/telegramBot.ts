@@ -672,7 +672,7 @@ export function createTelegramBot(
 
   bot.command('addtokens', async (ctx) => {
     if (!ctx.from) return;
-    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc,nichtmans0ry')
       .split(',')
       .map((s) => s.trim().replace(/^@/, '').toLowerCase())
       .filter(Boolean);
@@ -687,20 +687,35 @@ export function createTelegramBot(
       (callerUsername && adminUsernames.includes(callerUsername));
 
     if (!isAdmin) {
-      await ctx.reply('⛔ Admin only. Set ADMIN_USERNAMES or ADMIN_TELEGRAM_IDS in environment config.');
+      await ctx.reply(
+        `⛔ Admin only. Your username: ${callerUsername ? `@${callerUsername}` : '(none)'}, ID: \`${ctx.from.id}\``,
+        { parse_mode: 'Markdown' }
+      );
       return;
     }
 
-    const parts = (ctx.match ?? '').trim().split(/\s+/);
-    if (parts.length < 2) {
-      await ctx.reply('Usage: `/addtokens @username 500` or `/addtokens @username -200`', {
+    const parts = (ctx.match ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+      await ctx.reply('Usage: `/addtokens 500` or `/addtokens @username 500` or `/addtokens @username -200`', {
         parse_mode: 'Markdown',
       });
       return;
     }
 
-    const target = parts[0];
-    const delta = Number(parts[1]);
+    let target: string;
+    let delta: number;
+    if (parts.length === 1 && /^-?\d+$/.test(parts[0])) {
+      target = String(ctx.from.id);
+      delta = Number(parts[0]);
+    } else if (parts.length >= 2) {
+      target = parts[0];
+      delta = Number(parts[1]);
+    } else {
+      await ctx.reply('Usage: `/addtokens 500` or `/addtokens @username 500`', {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
     if (!Number.isFinite(delta) || delta === 0) {
       await ctx.reply('Please provide a non-zero number, e.g. `/addtokens @username 500`', {
         parse_mode: 'Markdown',
@@ -723,7 +738,7 @@ export function createTelegramBot(
 
   bot.command('admin', async (ctx) => {
     if (!ctx.from) return;
-    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc,nichtmans0ry')
       .split(',')
       .map((s) => s.trim().replace(/^@/, '').toLowerCase())
       .filter(Boolean);

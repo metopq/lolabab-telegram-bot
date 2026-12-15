@@ -80,6 +80,16 @@ export class AiPersonaService {
         model: process.env.MISTRAL_MODEL?.trim() || 'mistral-small-latest',
       });
     }
+    const cfToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+    const cfAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+    if (cfToken && cfAccountId) {
+      this.compatProviders.push({
+        name: 'Cloudflare',
+        url: `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/v1/chat/completions`,
+        apiKey: cfToken,
+        model: process.env.CLOUDFLARE_MODEL?.trim() || '@cf/meta/llama-3.1-8b-instruct-fast',
+      });
+    }
 
     this.model = model;
   }
