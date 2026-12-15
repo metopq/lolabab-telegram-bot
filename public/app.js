@@ -625,6 +625,17 @@ async function speakText(text, persona, onEnd, preloadedAudioBase64 = null) {
   }
   window.speechSynthesis?.cancel();
 
+  let finished = false;
+  let watchdog = null;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (watchdog) clearTimeout(watchdog);
+    onEnd?.();
+  };
+  const maxWaitMs = Math.min(14000, Math.max(3500, text.length * 95));
+  watchdog = setTimeout(finish, maxWaitMs);
+
   const style = document.getElementById('voiceStyleSelect')?.value || 'sultry';
   try {
     let blob;
@@ -657,33 +668,33 @@ async function speakText(text, persona, onEnd, preloadedAudioBase64 = null) {
         URL.revokeObjectURL(url);
         activeAudioUrl = null;
       }
-      onEnd?.();
+      finish();
     };
     sharedAudio.onerror = () => {
       if (activeAudioUrl === url) {
         URL.revokeObjectURL(url);
         activeAudioUrl = null;
       }
-      onEnd?.();
+      finish();
     };
     try {
       await sharedAudio.play();
     } catch {
-      onEnd?.();
+      finish();
     }
     return;
   } catch {
     // Fallback to browser TTS if neural endpoint unavailable
     if (!('speechSynthesis' in window)) {
-      onEnd?.();
+      finish();
       return;
     }
     const utter = new SpeechSynthesisUtterance(text);
     const bcp47 = LANG_BCP47[currentUser?.language || 'en'] || 'en-US';
     utter.lang = bcp47;
     utter.rate = 0.92;
-    utter.onend = () => onEnd?.();
-    utter.onerror = () => onEnd?.();
+    utter.onend = finish;
+    utter.onerror = finish;
     window.speechSynthesis.speak(utter);
   }
 }
@@ -1256,6 +1267,10 @@ function listenOnceAndReply() {
     return;
   }
 
+  if (recognition) {
+    try { recognition.abort(); } catch {}
+    recognition = null;
+  }
   const persona = getActivePersona();
   recognition = new SpeechRec();
   recognition.lang = LANG_BCP47[currentUser?.language || 'en'] || 'en-US';
@@ -1270,7 +1285,7 @@ function listenOnceAndReply() {
     handledResult = true;
     const spoken = event.results?.[0]?.[0]?.transcript?.trim();
     if (!spoken) {
-      if (liveCallActive) listenOnceAndReply();
+      if (liveCallActive) setTimeout(() => { if (liveCallActive) listenOnceAndReply(); }, 250);
       return;
     }
     await sendVoicePromptText(spoken);
@@ -1280,28 +1295,34 @@ function listenOnceAndReply() {
     if (!handledResult && liveCallActive) {
       setTimeout(() => {
         if (liveCallActive) listenOnceAndReply();
-      }, 200);
+      }, 250);
     }
   };
 
   recognition.onerror = (e) => {
+    if (e.error === 'aborted') return;
     if (e.error === 'no-speech' && liveCallActive) {
-      listenOnceAndReply();
+      setTimeout(() => {
+        if (liveCallActive) listenOnceAndReply();
+      }, 250);
       return;
     }
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       startLiveAudioVadTurn();
       return;
     }
-    voiceStatus.textContent = `Mic error: ${e.error}. Tap a quick prompt below!`;
-    stopLiveCall();
+    voiceStatus.textContent = `Mic error: ${e.error}. Switching to live mic...`;
+    startLiveAudioVadTurn();
   };
 
-  try {
-    recognition.start();
-  } catch {
-    startLiveAudioVadTurn();
-  }
+  setTimeout(() => {
+    if (!liveCallActive || !recognition) return;
+    try {
+      recognition.start();
+    } catch {
+      startLiveAudioVadTurn();
+    }
+  }, 150);
 }
 
 document.querySelectorAll('[data-voice-prompt]').forEach((btn) => {

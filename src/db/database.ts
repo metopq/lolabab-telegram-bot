@@ -107,6 +107,11 @@ export class AppDatabase {
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
 
+      CREATE TABLE IF NOT EXISTS admins (
+        username TEXT PRIMARY KEY,
+        added_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
       CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         telegram_id INTEGER NOT NULL,
@@ -408,6 +413,57 @@ export class AppDatabase {
       username: updated.username || clean,
       newBalance: updated.token_balance,
       telegramId: updated.telegram_id,
+    };
+  }
+
+  listDbAdminUsernames(): string[] {
+    const rows = this.db
+      .prepare('SELECT username FROM admins ORDER BY added_at ASC')
+      .all() as Array<{ username: string }>;
+    return rows.map((r) => r.username);
+  }
+
+  addDbAdminUsername(rawUsername: string): string {
+    const clean = rawUsername.trim().replace(/^@/, '').toLowerCase();
+    if (!clean) return '';
+    this.db
+      .prepare('INSERT OR IGNORE INTO admins (username) VALUES (?)')
+      .run(clean);
+    return clean;
+  }
+
+  removeDbAdminUsername(rawUsername: string): boolean {
+    const clean = rawUsername.trim().replace(/^@/, '').toLowerCase();
+    const res = this.db.prepare('DELETE FROM admins WHERE username = ?').run(clean);
+    return Number(res.changes ?? 0) > 0;
+  }
+
+  unlockProByTarget(
+    rawTarget: string,
+    days = 30
+  ): { found: boolean; username: string; vipUntil: number; telegramId?: number } {
+    const clean = rawTarget.trim().replace(/^@/, '');
+    const isNumericId = /^\d+$/.test(clean);
+    const user = (isNumericId
+      ? this.db.prepare('SELECT * FROM users WHERE telegram_id = ?').get(Number(clean))
+      : this.db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?)').get(clean)) as
+      | UserRecord
+      | undefined;
+    if (!user) {
+      return { found: false, username: clean, vipUntil: 0 };
+    }
+
+    const base = Math.max(Date.now(), user.vip_until || 0);
+    const vipUntil = base + Math.max(1, Math.round(days)) * 24 * 60 * 60 * 1000;
+    this.db
+      .prepare('UPDATE users SET vip_until = ? WHERE telegram_id = ?')
+      .run(vipUntil, user.telegram_id);
+
+    return {
+      found: true,
+      username: user.username || clean,
+      vipUntil,
+      telegramId: user.telegram_id,
     };
   }
 

@@ -670,23 +670,30 @@ export function createTelegramBot(
     );
   });
 
-  bot.command('addtokens', async (ctx) => {
-    if (!ctx.from) return;
-    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
+  const getAllAdmins = () => {
+    const envUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
       .split(',')
       .map((s) => s.trim().replace(/^@/, '').toLowerCase())
       .filter(Boolean);
+    const dbUsernames = db.listDbAdminUsernames();
+    const adminUsernames = Array.from(new Set([...envUsernames, ...dbUsernames]));
     const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '')
       .split(',')
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n) && n > 0);
+    return { adminUsernames, adminIds };
+  };
 
-    const callerUsername = (ctx.from.username ?? '').toLowerCase();
-    const isAdmin =
-      adminIds.includes(ctx.from.id) ||
-      (callerUsername && adminUsernames.includes(callerUsername));
+  const isCallerAdmin = (from: { id: number; username?: string }) => {
+    const { adminUsernames, adminIds } = getAllAdmins();
+    const caller = (from.username ?? '').toLowerCase();
+    return adminIds.includes(from.id) || Boolean(caller && adminUsernames.includes(caller));
+  };
 
-    if (!isAdmin) {
+  bot.command('addtokens', async (ctx) => {
+    if (!ctx.from) return;
+    if (!isCallerAdmin(ctx.from)) {
+      const callerUsername = (ctx.from.username ?? '').toLowerCase();
       await ctx.reply(
         `⛔ Admin only. Your username: ${callerUsername ? `@${callerUsername}` : '(none)'}, ID: \`${ctx.from.id}\``,
         { parse_mode: 'Markdown' }
@@ -736,22 +743,80 @@ export function createTelegramBot(
     );
   });
 
-  bot.command('admin', async (ctx) => {
+  bot.command('addadmin', async (ctx) => {
     if (!ctx.from) return;
-    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
-      .split(',')
-      .map((s) => s.trim().replace(/^@/, '').toLowerCase())
-      .filter(Boolean);
-    const caller = (ctx.from.username ?? '').toLowerCase();
-    if (!caller || !adminUsernames.includes(caller)) {
+    if (!isCallerAdmin(ctx.from)) {
       await ctx.reply('⛔ Admin only.');
       return;
     }
+    const target = (ctx.match ?? '').trim().replace(/^@/, '').toLowerCase();
+    if (!target) {
+      await ctx.reply('Usage: `/addadmin @username`', { parse_mode: 'Markdown' });
+      return;
+    }
+    const added = db.addDbAdminUsername(target);
+    await ctx.reply(`✅ Added *@${added}* as bot admin.`, { parse_mode: 'Markdown' });
+  });
 
-    const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '')
-      .split(',')
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isInteger(n) && n > 0);
+  bot.command('removeadmin', async (ctx) => {
+    if (!ctx.from) return;
+    if (!isCallerAdmin(ctx.from)) {
+      await ctx.reply('⛔ Admin only.');
+      return;
+    }
+    const target = (ctx.match ?? '').trim().replace(/^@/, '').toLowerCase();
+    if (!target || target === 'emperorinc') {
+      await ctx.reply('Usage: `/removeadmin @username` (cannot remove primary owner).', {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
+    const removed = db.removeDbAdminUsername(target);
+    await ctx.reply(
+      removed ? `✅ Removed *@${target}* from admins.` : `ℹ️ @${target} was not in DB admins.`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('unlockpro', async (ctx) => {
+    if (!ctx.from) return;
+    if (!isCallerAdmin(ctx.from)) {
+      await ctx.reply('⛔ Admin only.');
+      return;
+    }
+    const parts = (ctx.match ?? '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) {
+      await ctx.reply('Usage: `/unlockpro @username [days]` (e.g. `/unlockpro @username 30`)', {
+        parse_mode: 'Markdown',
+      });
+      return;
+    }
+    let target = parts[0];
+    let days = parts[1] ? Number(parts[1]) : 30;
+    if (parts.length === 1 && /^\d+$/.test(parts[0]) && Number(parts[0]) <= 3650) {
+      target = String(ctx.from.id);
+      days = Number(parts[0]);
+    }
+    if (!Number.isFinite(days) || days <= 0) days = 30;
+
+    const res = db.unlockProByTarget(target, days);
+    if (!res.found) {
+      await ctx.reply(`User @${res.username} has not started the bot yet.`);
+      return;
+    }
+    await ctx.reply(
+      `👑 Unlocked *VIP / Pro Plan* for *@${res.username}* for *${days} days*!`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
+  bot.command('admin', async (ctx) => {
+    if (!ctx.from) return;
+    if (!isCallerAdmin(ctx.from)) {
+      await ctx.reply('⛔ Admin only.');
+      return;
+    }
+    const { adminUsernames, adminIds } = getAllAdmins();
     const adminListText = [
       ...adminUsernames.map((u) => `@${u}`),
       ...adminIds.map((id) => `ID:${id}`),
@@ -759,7 +824,7 @@ export function createTelegramBot(
 
     const s = db.getAdminStats();
     await ctx.reply(
-      `👑 *Admin Dashboard (@lolababbot)*\n\n• Admins: *${adminListText}*\n• Total Users: *${s.totalUsers}*\n• Active Today: *${s.activeToday}*\n• Total Messages: *${s.totalMessages}*\n• Paid Orders: *${s.totalPayments}*\n• Total Stars Earned: *⭐ ${s.totalStarsEarned}*\n\n💰 *Where Payments Go:*\nTelegram Stars go directly to *@lolababbot*'s Telegram Balance (tap bot profile → Balance / Fragment.com).`,
+      `👑 *Admin Dashboard (@lolababbot)*\n\n• Admins: *${adminListText}*\n• Total Users: *${s.totalUsers}*\n• Active Today: *${s.activeToday}*\n• Total Messages: *${s.totalMessages}*\n• Paid Orders: *${s.totalPayments}*\n• Total Stars Earned: *⭐ ${s.totalStarsEarned}*\n\n🛠️ *Admin Commands:*\n/addtokens @user 5000\n/unlockpro @user 30\n/addadmin @user\n/removeadmin @user\n\n💰 *Where Payments Go:*\nTelegram Stars go directly to *@lolababbot*'s Telegram Balance (tap bot profile → Balance / Fragment.com).`,
       { parse_mode: 'Markdown' }
     );
   });
