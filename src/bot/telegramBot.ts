@@ -506,31 +506,47 @@ export function createTelegramBot(
     }
 
     const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
-    await ctx.replyWithChatAction('typing');
+    try {
+      await ctx.replyWithChatAction('typing');
 
-    const autoFact = ai.extractMemoryFact(text);
-    if (autoFact) {
-      db.addMemory(ctx.from.id, persona.id, autoFact);
+      const autoFact = ai.extractMemoryFact(text);
+      if (autoFact) {
+        db.addMemory(ctx.from.id, persona.id, autoFact);
+      }
+      const memories = db.getMemories(ctx.from.id, persona.id).map((m) => m.fact);
+      const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
+      const history = db.getRecentMessages(ctx.from.id, persona.id, 14);
+
+      // Natural 10-14s human typing delay ~30% of the time during longer engaged chats
+      if (history.length >= 6 && Math.random() < 0.3) {
+        const delayMs = 10000 + Math.floor(Math.random() * 4500);
+        const start = Date.now();
+        while (Date.now() - start < delayMs) {
+          await new Promise((r) => setTimeout(r, Math.min(4000, delayMs - (Date.now() - start))));
+          await ctx.replyWithChatAction('typing').catch(() => {});
+        }
+      }
+
+      const { reply, tokensUsed } = await ai.generateReply(
+        persona,
+        history,
+        text,
+        ctx.from.first_name,
+        user.language || 'en',
+        memories,
+        bondPoints,
+        user.persona_mood || 'playful'
+      );
+
+      db.deductTokens(ctx.from.id, tokensUsed);
+      db.recordMessage(ctx.from.id, persona.id, 'user', text);
+      db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
+
+      await ctx.reply(reply);
+    } catch (err) {
+      console.error('[Bot] Text reply error:', err);
+      await ctx.reply(`Wait say that again ${ctx.from.first_name}? 👀`).catch(() => {});
     }
-    const memories = db.getMemories(ctx.from.id, persona.id).map((m) => m.fact);
-    const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
-    const history = db.getRecentMessages(ctx.from.id, persona.id, 14);
-    const { reply, tokensUsed } = await ai.generateReply(
-      persona,
-      history,
-      text,
-      ctx.from.first_name,
-      user.language || 'en',
-      memories,
-      bondPoints,
-      user.persona_mood || 'playful'
-    );
-
-    db.deductTokens(ctx.from.id, tokensUsed);
-    db.recordMessage(ctx.from.id, persona.id, 'user', text);
-    db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
-
-    await ctx.reply(reply);
   });
 
   bot.on('message:voice', async (ctx) => {
