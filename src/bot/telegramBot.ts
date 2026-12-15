@@ -359,6 +359,7 @@ export function createTelegramBot(
       .text('💛 Caring', 'set_mood:caring')
       .row()
       .text('😉 Flirty', 'set_mood:flirty')
+      .text('😤 Angry', 'set_mood:angry')
       .text('🌙 Late-Night Deep', 'set_mood:deep');
     await ctx.reply('🎭 *Choose Persona Mood:*', { parse_mode: 'Markdown', reply_markup: kb });
   });
@@ -419,6 +420,7 @@ export function createTelegramBot(
       .text('💛 Caring', 'set_mood:caring')
       .row()
       .text('😉 Flirty', 'set_mood:flirty')
+      .text('😤 Angry', 'set_mood:angry')
       .text('🌙 Late-Night Deep', 'set_mood:deep');
     await ctx.reply(
       `🎭 *Choose Persona Mood* (current: *${user.persona_mood}*):`,

@@ -141,8 +141,15 @@ export class AiPersonaService {
     const dryHint = isDryReply
       ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
       : '';
+    const isRude = /\b(shut up|stupid|idiot|asshole|bitch|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(
+      userMessage
+    );
+    const emotionHint =
+      mood === 'angry' || isRude
+        ? `\nEMOTION: You are genuinely pissed off / annoyed right now. Reply with sharp attitude, sarcasm, or cold anger like a real mad girlfriend/boyfriend. Do NOT be polite or sweet.`
+        : '';
 
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -704,6 +711,18 @@ export class AiPersonaService {
           'haha slow down, you always this direct?',
           'lol i like the confidence though, keep talking',
           'damn okay, straight to the point huh 😉',
+        ],
+        history
+      );
+    }
+
+    if (/\b(shut up|stupid|idiot|asshole|bitch|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(lower)) {
+      return this.pickNonRepeating(
+        [
+          'excuse me? watch how you talk to me.',
+          'wow okay. text me when you fix that attitude.',
+          'seriously? don’t test me right now.',
+          'yeah i’m not doing this with you rn. bye.',
         ],
         history
       );
