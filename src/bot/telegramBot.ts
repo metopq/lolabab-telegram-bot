@@ -151,6 +151,20 @@ export function createTelegramBot(
     return kb;
   }
 
+  function buildLanguageKeyboard(): InlineKeyboard {
+    return new InlineKeyboard()
+      .text('🇬🇧 English', 'set_lang:en')
+      .text('🇷🇺 Русский', 'set_lang:ru')
+      .row()
+      .text('🇪🇸 Español', 'set_lang:es')
+      .text('🇮🇳 हिन्दी', 'set_lang:hi')
+      .row()
+      .text('🇩🇪 Deutsch', 'set_lang:de')
+      .text('🇨🇭 Schwiizerdütsch', 'set_lang:ch')
+      .row()
+      .text('🇸🇦 العربية', 'set_lang:ar');
+  }
+
   function buildPlansKeyboard(): InlineKeyboard {
     const kb = new InlineKeyboard();
     TOKEN_PLANS.forEach((plan) => {
@@ -178,6 +192,17 @@ export function createTelegramBot(
     }
 
     const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    if (!user.language_selected) {
+      await ctx.reply(
+        `🌍 *Welcome, ${ctx.from.first_name}!* Please choose your language first:\n_(Elige tu idioma • Выбери язык • भाषा चुनें • Sprache wählen • اختر لغتك)_`,
+        {
+          parse_mode: 'Markdown',
+          reply_markup: buildLanguageKeyboard(),
+        }
+      );
+      return;
+    }
+
     const tBot = BOT_STRINGS[user.language || 'en'] || BOT_STRINGS.en;
     const lines = [
       tBot.welcome.replace('{name}', ctx.from.first_name),
@@ -210,20 +235,9 @@ export function createTelegramBot(
   bot.command('lang', async (ctx) => {
     if (!ctx.from) return;
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
-    const kb = new InlineKeyboard()
-      .text('🇬🇧 English', 'set_lang:en')
-      .text('🇷🇺 Русский', 'set_lang:ru')
-      .row()
-      .text('🇪🇸 Español', 'set_lang:es')
-      .text('🇮🇳 हिन्दी', 'set_lang:hi')
-      .row()
-      .text('🇩🇪 Deutsch', 'set_lang:de')
-      .text('🇨🇭 Schwiizerdütsch', 'set_lang:ch')
-      .row()
-      .text('🇸🇦 العربية', 'set_lang:ar');
     await ctx.reply(
       `🌍 *Choose your language* (current: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*):`,
-      { parse_mode: 'Markdown', reply_markup: kb }
+      { parse_mode: 'Markdown', reply_markup: buildLanguageKeyboard() }
     );
   });
 
@@ -234,12 +248,34 @@ export function createTelegramBot(
       await ctx.answerCallbackQuery({ text: 'Unsupported language.' });
       return;
     }
-    db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
-    db.setUserLanguage(ctx.from.id, lang);
+    const existing = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const wasFirstTime = !existing.language_selected;
+    const user = db.setUserLanguage(ctx.from.id, lang);
     await ctx.answerCallbackQuery({ text: `Language: ${SUPPORTED_LANGUAGES[lang]}` });
-    await ctx.reply(`✅ Language set to *${SUPPORTED_LANGUAGES[lang]}*!`, {
-      parse_mode: 'Markdown',
-    });
+
+    const tBot = BOT_STRINGS[lang] || BOT_STRINGS.en;
+    const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    if (wasFirstTime) {
+      const lines = [
+        `✅ *${SUPPORTED_LANGUAGES[lang]}*`,
+        ``,
+        tBot.welcome.replace('{name}', ctx.from.first_name),
+        tBot.pickPersona,
+        `🪙 *Token Balance:* ${user.token_balance.toLocaleString()} tokens`,
+        tBot.verifiedChat
+          .replace('{persona}', activePersona.name)
+          .replace('{vibe}', activePersona.vibe),
+      ];
+      await ctx.reply(lines.join('\n'), {
+        parse_mode: 'Markdown',
+        reply_markup: buildPersonaKeyboard(),
+      });
+    } else {
+      await ctx.reply(`✅ *${SUPPORTED_LANGUAGES[lang]}* — ${tBot.pickPersona}`, {
+        parse_mode: 'Markdown',
+        reply_markup: buildPersonaKeyboard(),
+      });
+    }
   });
 
   bot.command('plans', async (ctx) => {
@@ -612,6 +648,16 @@ export function createTelegramBot(
     if (text.startsWith('/')) return;
 
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!user.language_selected) {
+      await ctx.reply(
+        `🌍 *Welcome, ${ctx.from.first_name}!* Please choose your language first:`,
+        {
+          parse_mode: 'Markdown',
+          reply_markup: buildLanguageKeyboard(),
+        }
+      );
+      return;
+    }
     const safety = checkMessageSafety(text);
     if (!safety.allowed) {
       await ctx.reply(`⚠️ ${safety.reason}`);

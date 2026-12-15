@@ -23,6 +23,7 @@ export interface UserRecord {
   total_tokens_used: number;
   monthly_reset_at: number;
   language: string;
+  language_selected: number;
   last_user_message_at: number;
   proactive_sent_at: number;
   proactive_enabled: number;
@@ -67,6 +68,7 @@ export class AppDatabase {
         total_tokens_used INTEGER NOT NULL DEFAULT 0,
         monthly_reset_at INTEGER NOT NULL DEFAULT 0,
         language TEXT NOT NULL DEFAULT 'en',
+        language_selected INTEGER NOT NULL DEFAULT 0,
         last_user_message_at INTEGER NOT NULL DEFAULT 0,
         proactive_sent_at INTEGER NOT NULL DEFAULT 0,
         proactive_enabled INTEGER NOT NULL DEFAULT 1,
@@ -136,6 +138,9 @@ export class AppDatabase {
     }
     if (!colNames.has('language')) {
       this.db.exec("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'en'");
+    }
+    if (!colNames.has('language_selected')) {
+      this.db.exec('ALTER TABLE users ADD COLUMN language_selected INTEGER NOT NULL DEFAULT 0');
     }
     if (!colNames.has('last_user_message_at')) {
       this.db.exec('ALTER TABLE users ADD COLUMN last_user_message_at INTEGER NOT NULL DEFAULT 0');
@@ -234,7 +239,7 @@ export class AppDatabase {
 
   setUserLanguage(telegramId: number, language: string): UserRecord {
     this.db
-      .prepare('UPDATE users SET language = ? WHERE telegram_id = ?')
+      .prepare('UPDATE users SET language = ?, language_selected = 1 WHERE telegram_id = ?')
       .run(language, telegramId);
     return this.getUser(telegramId)!;
   }
