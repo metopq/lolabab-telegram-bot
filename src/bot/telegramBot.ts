@@ -131,6 +131,7 @@ export function createTelegramBot(
       { command: 'daily', description: 'Claim daily tokens (+50)' },
       { command: 'dare', description: 'Play Truth or Dare (150 tokens)' },
       { command: 'compliment', description: 'Get a flirty compliment (120 tokens)' },
+      { command: 'photo', description: 'Ask persona for a selfie (2 free)' },
       { command: 'mood', description: 'Set persona mood (Playful/Caring/Flirty/Deep)' },
       { command: 'proactive', description: 'Toggle 1-hour auto check-in texts' },
       { command: 'memory', description: 'View or add saved AI memories' },
@@ -491,6 +492,64 @@ export function createTelegramBot(
     await ctx.reply(`🎲 ${reply}`);
   });
 
+  async function handlePhotoRequest(ctx: {
+    from?: { id: number; first_name: string; username?: string };
+    reply: (text: string, extra?: Record<string, unknown>) => Promise<unknown>;
+    replyWithPhoto: (photo: InputFile, extra?: Record<string, unknown>) => Promise<unknown>;
+    replyWithChatAction: (action: 'upload_photo') => Promise<unknown>;
+  }): Promise<void> {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    const isVip = db.isUserVip(ctx.from.id);
+
+    if (!isVip && user.free_pics_used >= 2) {
+      const proPlan = getPlanById('pro') ?? getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Subscribe Pro — ⭐ ${proPlan.stars} (${proPlan.tokens.toLocaleString()} tokens)`,
+        `buy_plan:${proPlan.id}`
+      );
+      await ctx.reply(
+        `You've used your 2 free pics 😉 Subscribe to our Pro plan for paid users, then maybe I'll send you some private pictures.`,
+        { reply_markup: kb }
+      );
+      return;
+    }
+
+    if (isVip && !db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 Out of tokens! Tap /plans to top up.');
+      return;
+    }
+
+    await ctx.replyWithChatAction('upload_photo');
+    const localPhoto = path.resolve(process.cwd(), 'public', persona.avatarUrl.replace(/^\//, ''));
+    if (!isVip) {
+      const used = db.incrementFreePicsUsed(ctx.from.id);
+      const left = Math.max(0, 2 - used);
+      if (fs.existsSync(localPhoto)) {
+        await ctx.replyWithPhoto(new InputFile(localPhoto), {
+          caption: `Here's a pic just for you, ${ctx.from.first_name} 😉 (${left} free pic${left === 1 ? '' : 's'} left)`,
+        });
+      } else {
+        await ctx.reply(`Here's a pic just for you, ${ctx.from.first_name} 😉`);
+      }
+      return;
+    }
+
+    db.deductTokens(ctx.from.id, 250);
+    if (fs.existsSync(localPhoto)) {
+      await ctx.replyWithPhoto(new InputFile(localPhoto), {
+        caption: `Just for my favorite VIP, ${ctx.from.first_name} 💋`,
+      });
+    } else {
+      await ctx.reply(`Just for my favorite VIP, ${ctx.from.first_name} 💋`);
+    }
+  }
+
+  bot.command(['photo', 'pic'], async (ctx) => {
+    await handlePhotoRequest(ctx as unknown as Parameters<typeof handlePhotoRequest>[0]);
+  });
+
   bot.command('compliment', async (ctx) => {
     if (!ctx.from) return;
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
@@ -753,12 +812,16 @@ export function createTelegramBot(
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
     if (!user.language_selected) {
       await ctx.reply(
-        `🌍 *Welcome, ${ctx.from.first_name}!* Please choose your language first:`,
+        `🌍 *Welcome, ${escapeMd(ctx.from.first_name)}!* Please choose your language first:`,
         {
           parse_mode: 'Markdown',
           reply_markup: buildLanguageKeyboard(),
         }
       );
+      return;
+    }
+    if (/\b(send\s+(me\s+)?(a\s+)?(pic|pics|photo|photos|selfie)|your\s+(pic|photo|selfie))\b/i.test(text)) {
+      await handlePhotoRequest(ctx as unknown as Parameters<typeof handlePhotoRequest>[0]);
       return;
     }
     const safety = checkMessageSafety(text);

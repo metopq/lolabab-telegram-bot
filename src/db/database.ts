@@ -32,6 +32,7 @@ export interface UserRecord {
   last_daily_claim: string | null;
   persona_mood: string;
   vip_until: number;
+  free_pics_used: number;
 }
 
 export interface ChatMessageRecord {
@@ -78,6 +79,7 @@ export class AppDatabase {
         last_daily_claim TEXT,
         persona_mood TEXT NOT NULL DEFAULT 'playful',
         vip_until INTEGER NOT NULL DEFAULT 0,
+        free_pics_used INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
 
@@ -167,6 +169,9 @@ export class AppDatabase {
     }
     if (!colNames.has('vip_until')) {
       this.db.exec('ALTER TABLE users ADD COLUMN vip_until INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!colNames.has('free_pics_used')) {
+      this.db.exec('ALTER TABLE users ADD COLUMN free_pics_used INTEGER NOT NULL DEFAULT 0');
     }
   }
 
@@ -349,6 +354,13 @@ export class AppDatabase {
     if (!user) return false;
     if (user.username?.toLowerCase() === 'emperorinc') return true;
     return user.vip_until > nowMs;
+  }
+
+  incrementFreePicsUsed(telegramId: number): number {
+    this.db
+      .prepare('UPDATE users SET free_pics_used = free_pics_used + 1 WHERE telegram_id = ?')
+      .run(telegramId);
+    return this.getUser(telegramId)?.free_pics_used ?? 0;
   }
 
   grantVipDays(telegramId: number, days: number, nowMs = Date.now()): number {
