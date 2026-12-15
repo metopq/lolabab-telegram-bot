@@ -659,7 +659,11 @@ async function speakText(text, persona, onEnd) {
       }
       onEnd?.();
     };
-    await sharedAudio.play();
+    try {
+      await sharedAudio.play();
+    } catch {
+      onEnd?.();
+    }
     return;
   } catch {
     // Fallback to browser TTS if neural endpoint unavailable
@@ -977,6 +981,7 @@ function stopLiveCall() {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     try { mediaRecorder.stop(); } catch {}
   }
+  cleanupVad();
   sharedAudio.pause();
   if (activeAudioUrl) {
     URL.revokeObjectURL(activeAudioUrl);
@@ -1054,7 +1059,7 @@ async function sendVoicePromptText(spoken) {
   try {
     const res = await api('/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ personaId: persona.id, message: spoken }),
+      body: JSON.stringify({ personaId: persona.id, message: spoken, isVoice: true }),
     });
     updateQuotaUI(res.tokenBalance);
     chatMessages.insertAdjacentHTML('beforeend', `<div class="bubble user">${escapeHtml(spoken)}</div>`);
@@ -1077,23 +1082,41 @@ async function sendVoicePromptText(spoken) {
   }
 }
 
-async function toggleMediaRecorderFallback() {
+let vadAudioCtx = null;
+let vadStream = null;
+let vadTimer = null;
+
+function cleanupVad() {
+  if (vadTimer) {
+    clearInterval(vadTimer);
+    vadTimer = null;
+  }
+  if (vadAudioCtx) {
+    try { vadAudioCtx.close(); } catch {}
+    vadAudioCtx = null;
+  }
+  if (vadStream) {
+    try { vadStream.getTracks().forEach((t) => t.stop()); } catch {}
+    vadStream = null;
+  }
+}
+
+async function startLiveAudioVadTurn() {
   const persona = getActivePersona();
-  if (isRecordingAudio && mediaRecorder) {
-    isRecordingAudio = false;
-    voiceMicBtn.textContent = '🎙️ Record Voice';
-    voiceStatus.textContent = `Sending voice to ${persona.name}...`;
-    mediaRecorder.stop();
+  if (!liveCallActive || !currentUser?.isVip) {
+    stopLiveCall();
     return;
   }
-
   if (!navigator.mediaDevices?.getUserMedia) {
-    voiceStatus.textContent = 'Mic not available in this WebView — tap a quick prompt below or use Chrome!';
+    voiceStatus.textContent = 'Mic not available in this WebView — tap a quick prompt below!';
+    stopLiveCall();
     return;
   }
 
+  cleanupVad();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    vadStream = stream;
     recordedChunks = [];
     const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
     mediaRecorder = new MediaRecorder(stream, { mimeType });
@@ -1103,8 +1126,15 @@ async function toggleMediaRecorderFallback() {
     };
 
     mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
+      cleanupVad();
+      isRecordingAudio = false;
       const blob = new Blob(recordedChunks, { type: mimeType });
+      if (blob.size < 800 || !liveCallActive) {
+        if (liveCallActive) startLiveAudioVadTurn();
+        return;
+      }
+
+      voiceStatus.textContent = `${persona.name} is thinking...`;
       const reader = new FileReader();
       reader.onloadend = async () => {
         const base64 = String(reader.result).split(',')[1] || '';
@@ -1114,30 +1144,86 @@ async function toggleMediaRecorderFallback() {
             body: JSON.stringify({ personaId: persona.id, audioBase64: base64, mimeType }),
           });
           updateQuotaUI(res.tokenBalance);
-          chatMessages.insertAdjacentHTML('beforeend', `<div class="bubble user">🎙️ Voice message</div>`);
+          const userLabel = res.transcript && res.transcript !== '(Voice message)' ? res.transcript : '🎙️ Voice message';
+          chatMessages.insertAdjacentHTML('beforeend', `<div class="bubble user">${escapeHtml(userLabel)}</div>`);
           appendAssistantBubble(res.reply);
-          voiceTranscript.innerHTML = `<strong>You:</strong> 🎙️ Voice message<br/><strong>${persona.name}:</strong> ${escapeHtml(res.reply)}`;
+          voiceTranscript.innerHTML = `<strong>You:</strong> ${escapeHtml(userLabel)}<br/><strong>${persona.name}:</strong> ${escapeHtml(res.reply)}`;
           voiceStatus.textContent = `${persona.name} is speaking...`;
           speakText(res.reply, persona, () => {
-            voiceOrbWrap.classList.remove('active');
-            voiceStatus.textContent = 'Tap Record Voice to reply';
+            if (liveCallActive) {
+              startLiveAudioVadTurn();
+            } else {
+              voiceOrbWrap.classList.remove('active');
+              voiceStatus.textContent = 'Paused. Tap Start Live Talk to resume.';
+            }
           });
         } catch (err) {
           voiceOrbWrap.classList.remove('active');
           voiceStatus.textContent = err.message;
+          stopLiveCall();
         }
       };
       reader.readAsDataURL(blob);
     };
 
+    // Auto-detect speech & silence so she replies live right after you finish speaking
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      vadAudioCtx = new AudioCtx();
+      const source = vadAudioCtx.createMediaStreamSource(stream);
+      const analyser = vadAudioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const startedAt = Date.now();
+      let heardSpeech = false;
+      let silenceStart = 0;
+
+      vadTimer = setInterval(() => {
+        if (!isRecordingAudio || !mediaRecorder || mediaRecorder.state !== 'recording') return;
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const elapsed = Date.now() - startedAt;
+
+        if (rms > 0.025) {
+          heardSpeech = true;
+          silenceStart = 0;
+        } else if (heardSpeech) {
+          if (!silenceStart) silenceStart = Date.now();
+          if (Date.now() - silenceStart >= 1300) {
+            try { mediaRecorder.stop(); } catch {}
+          }
+        }
+        if (elapsed >= 20000) {
+          try { mediaRecorder.stop(); } catch {}
+        }
+      }, 150);
+    }
+
     isRecordingAudio = true;
     mediaRecorder.start();
     voiceOrbWrap.classList.add('active');
-    voiceMicBtn.textContent = '⏹️ Stop & Send';
-    voiceStatus.textContent = 'Recording... tap Stop & Send when done';
+    voiceMicBtn.textContent = '⏹️ Send Now / Stop';
+    voiceStatus.textContent = 'Listening live... speak now';
   } catch (err) {
+    cleanupVad();
     voiceStatus.textContent = `Mic permission denied (${err.message}). Tap a quick prompt below!`;
+    stopLiveCall();
   }
+}
+
+async function toggleMediaRecorderFallback() {
+  if (isRecordingAudio && mediaRecorder && mediaRecorder.state === 'recording') {
+    isRecordingAudio = false;
+    try { mediaRecorder.stop(); } catch {}
+    return;
+  }
+  await startLiveAudioVadTurn();
 }
 
 function listenOnceAndReply() {
@@ -1147,8 +1233,7 @@ function listenOnceAndReply() {
   }
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) {
-    liveCallActive = false;
-    toggleMediaRecorderFallback();
+    startLiveAudioVadTurn();
     return;
   }
 
@@ -1176,15 +1261,18 @@ function listenOnceAndReply() {
       return;
     }
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      liveCallActive = false;
-      toggleMediaRecorderFallback();
+      startLiveAudioVadTurn();
       return;
     }
     voiceStatus.textContent = `Mic error: ${e.error}. Tap a quick prompt below!`;
     stopLiveCall();
   };
 
-  recognition.start();
+  try {
+    recognition.start();
+  } catch {
+    startLiveAudioVadTurn();
+  }
 }
 
 document.querySelectorAll('[data-voice-prompt]').forEach((btn) => {
@@ -1194,13 +1282,21 @@ document.querySelectorAll('[data-voice-prompt]').forEach((btn) => {
 });
 
 voiceMicBtn.addEventListener('click', () => {
-  const hasSpeechRec = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-  if (!hasSpeechRec) {
+  // Unlock audio playback on user tap for mobile/Telegram WebViews
+  try {
+    if (sharedAudio.paused && !sharedAudio.src) {
+      sharedAudio.load();
+    }
+  } catch {}
+
+  if (isRecordingAudio) {
+    liveCallActive = false;
     toggleMediaRecorderFallback();
     return;
   }
   if (liveCallActive) {
     stopLiveCall();
+    cleanupVad();
     voiceStatus.textContent = 'Paused. Tap Start Live Talk to resume.';
   } else {
     liveCallActive = true;

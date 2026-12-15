@@ -140,7 +140,7 @@ export class AiPersonaService {
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+      return { reply, tokensUsed: 10 };
     }
 
     const contents = [
@@ -228,7 +228,7 @@ export class AiPersonaService {
         console.error('[AI] All providers failed, falling back to smart reply:', lastModelErr);
       }
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: Math.max(80, Math.ceil((userMessage.length + reply.length) / 2) + 65) };
+      return { reply, tokensUsed: 10 };
     }
 
     const safety = checkMessageSafety(text);
@@ -237,10 +237,8 @@ export class AiPersonaService {
       : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
     const finalReply = this.clampToShortReply(rawReply, 30);
 
-    const tokensUsed = Math.max(
-      100,
-      Math.ceil((userMessage.length + finalReply.length) / 2) + 80
-    );
+    // 10 tokens per message -> 1,000 tokens lasts ~100 chat messages
+    const tokensUsed = 10;
 
     return { reply: finalReply, tokensUsed };
   }
@@ -287,6 +285,33 @@ export class AiPersonaService {
     return data.choices?.[0]?.message?.content?.trim() || '';
   }
 
+  private async transcribeWithGroqWhisper(
+    audioBase64: string,
+    mimeType: string,
+    language = 'en'
+  ): Promise<string> {
+    const groqKey = process.env.GROQ_API_KEY?.trim();
+    if (!groqKey) return '';
+    const ext = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+    const buf = Buffer.from(audioBase64, 'base64');
+    const form = new FormData();
+    form.append('file', new Blob([buf], { type: mimeType }), `voice.${ext}`);
+    form.append('model', 'whisper-large-v3-turbo');
+    if (language && language !== 'ch') {
+      form.append('language', language);
+    }
+
+    const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${groqKey}` },
+      body: form,
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) return '';
+    const data = (await res.json()) as { text?: string };
+    return data.text?.trim() || '';
+  }
+
   async generateReplyFromAudio(
     persona: Persona,
     history: ChatMessageRecord[],
@@ -296,7 +321,78 @@ export class AiPersonaService {
     language = 'en'
   ): Promise<{ transcript: string; reply: string; tokensUsed: number }> {
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
-    if (!this.client) {
+    const geminiClients = [this.client, this.secondaryGeminiClient].filter(
+      (c): c is GoogleGenAI => c !== null
+    );
+    const audioModels = Array.from(
+      new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'])
+    );
+
+    for (const gClient of geminiClients) {
+      for (const modelName of audioModels) {
+        try {
+          const isLite = modelName.includes('lite');
+          const response = await gClient.models.generateContent({
+            model: modelName,
+            contents: [
+              ...history.map((msg) => ({
+                role: msg.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: msg.content }],
+              })),
+              {
+                role: 'user',
+                parts: [
+                  { inlineData: { data: audioBase64, mimeType } },
+                  {
+                    text: `Listen to the user voice message and reply naturally in ${langName} (1-2 short, direct sentences).`,
+                  },
+                ],
+              },
+            ],
+            config: {
+              systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Reply natively in ${langName}.`,
+              temperature: 0.9,
+              maxOutputTokens: 200,
+              ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+            },
+          });
+
+          const parts = response.candidates?.[0]?.content?.parts ?? [];
+          const nonThought = parts
+            .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join(' ')
+            .trim();
+          const raw = nonThought || response.text?.trim();
+          if (raw) {
+            const safety = checkMessageSafety(raw);
+            return {
+              transcript: '(Voice message)',
+              reply: this.clampToShortReply(
+                safety.allowed ? raw : `Hey ${userName}, let's keep things fun and flirty!`,
+                28
+              ),
+              tokensUsed: 50,
+            };
+          }
+        } catch (err) {
+          console.warn(`[AI] Audio model ${modelName} failed:`, err);
+        }
+      }
+    }
+
+    // Failover: transcribe via Groq Whisper then reply via multi-provider chat
+    try {
+      const transcriptText = await this.transcribeWithGroqWhisper(audioBase64, mimeType, language);
+      const promptText = transcriptText || 'Hey, I just sent you a voice note!';
+      const res = await this.generateReply(persona, history, promptText, userName, language);
+      return {
+        transcript: transcriptText || '(Voice message)',
+        reply: res.reply,
+        tokensUsed: 50,
+      };
+    } catch (err) {
+      console.error('[AI] Audio failover error:', err);
       const res = await this.generateReply(
         persona,
         history,
@@ -307,56 +403,7 @@ export class AiPersonaService {
       return {
         transcript: '(Voice message)',
         reply: res.reply,
-        tokensUsed: res.tokensUsed,
-      };
-    }
-
-    try {
-      const response = await this.client.models.generateContent({
-        model: this.model,
-        contents: [
-          ...history.map((msg) => ({
-            role: msg.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: msg.content }],
-          })),
-          {
-            role: 'user',
-            parts: [
-              { inlineData: { data: audioBase64, mimeType } },
-              {
-                text: `Listen to the user voice message and reply naturally in ${langName} (1-2 short, direct sentences).`,
-              },
-            ],
-          },
-        ],
-        config: {
-          systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName}. Reply natively in ${langName}.`,
-          temperature: 0.9,
-          maxOutputTokens: 200,
-        },
-      });
-
-      const reply = response.text?.trim() || `Hey ${userName}, I heard you! Tell me more.`;
-      const safety = checkMessageSafety(reply);
-      return {
-        transcript: '(Voice message)',
-        reply: safety.allowed
-          ? reply
-          : `Hey ${userName}, let's keep things fun and flirty!`,
-        tokensUsed: Math.max(200, Math.ceil(reply.length / 2) + 160),
-      };
-    } catch (err) {
-      console.error('[AI] Gemini audio error:', err);
-      const res = await this.generateReply(
-        persona,
-        history,
-        'Hey, I just sent you a voice note!',
-        userName
-      );
-      return {
-        transcript: '(Voice message)',
-        reply: res.reply,
-        tokensUsed: res.tokensUsed,
+        tokensUsed: 50,
       };
     }
   }

@@ -118,7 +118,7 @@ export function createTelegramBot(
 
   bot.api
     .setMyDescription(
-      'Meet Lolabab (18+) — chat & talk live with Girl & Boy AI personas.\n\n• 6 distinct personalities with real-time memory\n• Live Voice Call & Mini App discovery\n• 1,500 free tokens every month\n• +250 tokens per invite + 20% bonus when friends buy\n\nTap Start to pick your persona.'
+      'Meet Lolabab (18+) — chat & talk live with Girl & Boy AI personas.\n\n• 6 distinct personalities with real-time memory\n• Live Voice Call & Mini App discovery\n• 1,000 free tokens every month\n• +250 tokens per invite + 20% bonus when friends buy\n\nTap Start to pick your persona.'
     )
     .catch((err) => console.error('[Bot] Failed to set description:', err));
 
@@ -321,7 +321,7 @@ export function createTelegramBot(
     ).join('\n');
 
     await ctx.reply(
-      `🔥 *BIG SALE — Up to 60% OFF AI Tokens!*\n\n🪙 Your balance: *${user.token_balance.toLocaleString()} tokens*\n⏳ Next *+1,500 free monthly tokens* in: *${daysLeft}d ${hoursLeft}h*\n\n${packLines}`,
+      `🔥 *BIG SALE — Up to 60% OFF AI Tokens!*\n\n🪙 Your balance: *${user.token_balance.toLocaleString()} tokens*\n⏳ Next *+1,000 free monthly tokens* in: *${daysLeft}d ${hoursLeft}h*\n\n${packLines}`,
       {
         parse_mode: 'Markdown',
         reply_markup: buildPlansKeyboard(),
@@ -342,7 +342,7 @@ export function createTelegramBot(
       .text('🎁 Daily Bonus (+50)', 'claim_daily');
 
     await ctx.reply(
-      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +1,500 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
+      `📊 *Your Account Status*\n\n• Active Persona: *${persona.name}* (${persona.vibe})\n• Language: *${SUPPORTED_LANGUAGES[user.language] || 'English'}*\n• Mood: *${user.persona_mood}*\n• Token Balance: *${user.token_balance.toLocaleString()} tokens*\n• Total Used: *${user.total_tokens_used.toLocaleString()} tokens*\n• Next +1,000 free tokens: *${daysLeft}d ${hoursLeft}h*\n• Friends Invited: *${db.getReferralCount(ctx.from.id)}*`,
       { parse_mode: 'Markdown', reply_markup: kb }
     );
   });

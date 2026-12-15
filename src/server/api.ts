@@ -433,11 +433,13 @@ export function createApiServer(
     const bondPoints = db.incrementBond(user.telegram_id, persona.id, 5);
     const history = db.getRecentMessages(user.telegram_id, persona.id, 30);
 
-    void ai.extractFactsWithAi(message, memories).then((facts) => {
-      for (const fact of facts) {
-        db.addMemory(user.telegram_id, persona.id, fact);
-      }
-    });
+    if (message.trim().length >= 30 && history.length % 4 === 0) {
+      void ai.extractFactsWithAi(message, memories).then((facts) => {
+        for (const fact of facts) {
+          db.addMemory(user.telegram_id, persona.id, fact);
+        }
+      });
+    }
     const { reply, tokensUsed } = await ai.generateReply(
       persona,
       history,
@@ -449,7 +451,9 @@ export function createApiServer(
       user.persona_mood || 'playful'
     );
 
-    const tokenBalance = db.deductTokens(user.telegram_id, tokensUsed);
+    const isVoice = Boolean(req.body?.isVoice);
+    const actualTokensUsed = isVoice ? 50 : tokensUsed;
+    const tokenBalance = db.deductTokens(user.telegram_id, actualTokensUsed);
     db.recordMessage(user.telegram_id, persona.id, 'user', message);
     db.recordMessage(user.telegram_id, persona.id, 'assistant', reply);
 
