@@ -115,7 +115,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 BIG SALE — UP TO 60% OFF',
     saleEndsIn: 'Flash offer ends in',
     limitedPill: 'LIMITED',
-    monthlyTimerLabel: '🎁 Next +1,500 free monthly tokens in:',
+    monthlyTimerLabel: '🎁 Next +1,000 free monthly tokens in:',
     plansTitle: 'AI Token Packs',
     plansDesc: 'Top up your token balance with Telegram Stars to chat and use Live Voice with any 18+ persona.',
     inviteTitle: 'Invite Friends, Get Free Tokens',
@@ -171,7 +171,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 БОЛЬШАЯ РАСПРОДАЖА — ДО 60%',
     saleEndsIn: 'До конца акции:',
     limitedPill: 'АКЦИЯ',
-    monthlyTimerLabel: '🎁 Следующие +1,500 токенов через:',
+    monthlyTimerLabel: '🎁 Следующие +1,000 токенов через:',
     plansTitle: 'Пакеты ИИ-токенов',
     plansDesc: 'Пополняйте баланс через Telegram Stars для чата и голосовых звонков.',
     inviteTitle: 'Пригласи друзей — получи токены',
@@ -227,7 +227,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 GRAN OFERTA — HASTA 60% DTO',
     saleEndsIn: 'La oferta termina en',
     limitedPill: 'LIMITADO',
-    monthlyTimerLabel: '🎁 Próximos +1,500 tokens gratis en:',
+    monthlyTimerLabel: '🎁 Próximos +1,000 tokens gratis en:',
     plansTitle: 'Paquetes de Tokens IA',
     plansDesc: 'Recarga tu saldo con Telegram Stars para chatear y usar Voz en vivo.',
     inviteTitle: 'Invita amigos, gana tokens',
@@ -283,7 +283,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 महा सेल — 60% तक छूट',
     saleEndsIn: 'ऑफर समाप्त होने में:',
     limitedPill: 'सीमित',
-    monthlyTimerLabel: '🎁 अगले +1,500 मुफ्त टोकन:',
+    monthlyTimerLabel: '🎁 अगले +1,000 मुफ्त टोकन:',
     plansTitle: 'AI टोकन पैक',
     plansDesc: 'चैट और लाइव वॉइस के लिए Telegram Stars से टोकन खरीदें।',
     inviteTitle: 'दोस्तों को बुलाएं, टोकन पाएं',
@@ -339,7 +339,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 GROSSER SALE — BIS ZU 60% RABATT',
     saleEndsIn: 'Angebot endet in',
     limitedPill: 'LIMITIERT',
-    monthlyTimerLabel: '🎁 Nächste +1.500 Gratis-Tokens in:',
+    monthlyTimerLabel: '🎁 Nächste +1.000 Gratis-Tokens in:',
     plansTitle: 'KI-Token-Pakete',
     plansDesc: 'Lade dein Guthaben mit Telegram Stars für Chat & Live-Stimme auf.',
     inviteTitle: 'Freunde einladen & Tokens sichern',
@@ -395,7 +395,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 GROSSE SALE — BIS ZU 60% RABATT',
     saleEndsIn: 'Angebot ändet in',
     limitedPill: 'LIMITIERT',
-    monthlyTimerLabel: '🎁 Nächschti +1.500 Gratis-Tokens in:',
+    monthlyTimerLabel: '🎁 Nächschti +1.000 Gratis-Tokens in:',
     plansTitle: 'KI-Token-Paket',
     plansDesc: 'Lad dis Guethabe mit Telegram Stars für Chat & Live-Stimm uf.',
     inviteTitle: 'Fründe iilade & Tokens hole',
@@ -451,7 +451,7 @@ const TRANSLATIONS = {
     saleBannerTitle: '🔥 تخفيض كبير — خصم حتى 60%',
     saleEndsIn: 'ينتهي العرض خلال',
     limitedPill: 'محدود',
-    monthlyTimerLabel: '🎁 +1,500 توكن مجاني قادم خلال:',
+    monthlyTimerLabel: '🎁 +1,000 توكن مجاني قادم خلال:',
     plansTitle: 'باقات التوكنز',
     plansDesc: 'اشحن رصيدك بنجوم تيليجرام للدردشة والصوت المباشر.',
     inviteTitle: 'ادعُ أصدقاءك واربح توكنز',
@@ -718,8 +718,19 @@ function startTimers() {
       saleEl.textContent = `${String(sh).padStart(2, '0')}h ${String(sm).padStart(2, '0')}m ${String(ss).padStart(2, '0')}s`;
     }
 
-    if (monthlyEl && currentUser?.monthlyResetAt) {
-      const mLeft = Math.max(0, currentUser.monthlyResetAt - now);
+    if (monthlyEl) {
+      const nowDate = new Date(now);
+      const fallbackResetAt = Date.UTC(
+        nowDate.getUTCFullYear(),
+        nowDate.getUTCMonth() + 1,
+        1,
+        0,
+        0,
+        0,
+        0
+      );
+      const targetResetAt = currentUser?.monthlyResetAt || fallbackResetAt;
+      const mLeft = Math.max(0, targetResetAt - now);
       const d = Math.floor(mLeft / 86400000);
       const h = Math.floor((mLeft % 86400000) / 3600000);
       const m = Math.floor((mLeft % 3600000) / 60000);

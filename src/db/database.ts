@@ -2,9 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const FREE_STARTER_TOKENS = 1500;
-export const FREE_MONTHLY_TOKENS = 1500;
+export const FREE_STARTER_TOKENS = 1000;
+export const FREE_MONTHLY_TOKENS = 1000;
 export const MONTHLY_RESET_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function getNextMonthlyResetAt(nowMs = Date.now()): number {
+  const d = new Date(nowMs);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 0, 0, 0, 0);
+}
 export const REFERRAL_BONUS_TOKENS = 250;
 export const REFERRAL_PURCHASE_PERCENT = 0.2;
 
@@ -190,7 +195,7 @@ export class AppDatabase {
       return this.refreshMonthlyTokensIfDue(telegramId);
     }
 
-    const nextResetAt = Date.now() + MONTHLY_RESET_MS;
+    const nextResetAt = getNextMonthlyResetAt();
     this.db
       .prepare(
         `INSERT INTO users (telegram_id, first_name, username, age_verified, token_balance, monthly_reset_at)
@@ -209,7 +214,7 @@ export class AppDatabase {
   refreshMonthlyTokensIfDue(telegramId: number, nowMs = Date.now()): UserRecord {
     const user = this.getUser(telegramId)!;
     if (!user.monthly_reset_at) {
-      const nextResetAt = nowMs + MONTHLY_RESET_MS;
+      const nextResetAt = getNextMonthlyResetAt(nowMs);
       this.db
         .prepare('UPDATE users SET monthly_reset_at = ? WHERE telegram_id = ?')
         .run(nextResetAt, telegramId);
@@ -217,7 +222,7 @@ export class AppDatabase {
     }
 
     if (nowMs >= user.monthly_reset_at) {
-      const nextResetAt = nowMs + MONTHLY_RESET_MS;
+      const nextResetAt = getNextMonthlyResetAt(nowMs);
       this.db
         .prepare(
           'UPDATE users SET token_balance = token_balance + ?, monthly_reset_at = ? WHERE telegram_id = ?'
