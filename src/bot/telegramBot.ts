@@ -1001,7 +1001,14 @@ export function createTelegramBot(
     const safety = checkMessageSafety(text);
     if (!safety.allowed) {
       if (safety.inCharacterReply) {
+        if (!db.hasTokenBalance(ctx.from.id)) {
+          await ctx.reply(
+            '🪙 You are out of AI tokens! Tap /plans to top up with Telegram Stars or /invite friends for +2,500 free tokens each.'
+          );
+          return;
+        }
         const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+        db.deductTokens(ctx.from.id, 10);
         db.recordMessage(ctx.from.id, activePersona.id, 'user', text);
         db.recordMessage(ctx.from.id, activePersona.id, 'assistant', safety.inCharacterReply);
         await ctx.reply(safety.inCharacterReply);

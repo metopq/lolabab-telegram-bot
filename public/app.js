@@ -62,6 +62,22 @@ function updateQuotaUI(tokenBalance) {
   document.getElementById('remainingCount').textContent = formatted;
 }
 
+async function syncBalanceFromServer() {
+  try {
+    const me = await api('/api/me');
+    if (me?.user) {
+      currentUser = me.user;
+      updateQuotaUI(currentUser.tokenBalance);
+    }
+  } catch {}
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser) {
+    syncBalanceFromServer();
+  }
+});
+
 function switchTab(tabName) {
   document.querySelectorAll('.tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tabName);
@@ -71,6 +87,7 @@ function switchTab(tabName) {
   document.getElementById('danceTab')?.classList.toggle('hidden', tabName !== 'dance');
   document.getElementById('plansTab').classList.toggle('hidden', tabName !== 'plans');
   document.getElementById('inviteTab').classList.toggle('hidden', tabName !== 'invite');
+  if (currentUser) syncBalanceFromServer();
 }
 
 function escapeHtml(str) {
@@ -665,6 +682,10 @@ async function speakText(text, persona, onEnd, preloadedAudioBase64 = null) {
         }),
       });
       if (!res.ok) throw new Error('TTS request failed');
+      const newBal = res.headers.get('x-token-balance');
+      if (newBal !== null && Number.isFinite(Number(newBal))) {
+        updateQuotaUI(Number(newBal));
+      }
       blob = await res.blob();
     }
     const url = URL.createObjectURL(blob);

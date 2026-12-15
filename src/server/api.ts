@@ -378,6 +378,11 @@ export function createApiServer(
       return;
     }
 
+    if (!db.hasTokenBalance(user.telegram_id)) {
+      res.status(402).json({ error: 'Out of AI tokens! Visit Plans to top up.' });
+      return;
+    }
+
     try {
       const mp3 = await tts.synthesizeMp3(
         text,
@@ -386,7 +391,9 @@ export function createApiServer(
         style,
         persona.id
       );
+      const tokenBalance = db.deductTokens(user.telegram_id, 20);
       res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('x-token-balance', String(tokenBalance));
       res.send(mp3);
     } catch (err) {
       console.error('[TTS] Error generating neural voice:', err);
@@ -414,12 +421,13 @@ export function createApiServer(
     const safety = checkMessageSafety(message);
     if (!safety.allowed) {
       if (safety.inCharacterReply) {
+        const tokenBalance = db.deductTokens(user.telegram_id, 10);
         db.recordMessage(user.telegram_id, persona.id, 'user', message);
         db.recordMessage(user.telegram_id, persona.id, 'assistant', safety.inCharacterReply);
         res.json({
           reply: safety.inCharacterReply,
-          tokensUsed: 0,
-          tokenBalance: user.token_balance,
+          tokensUsed: 10,
+          tokenBalance,
           bondPoints: db.getBondPoints(user.telegram_id, persona.id),
         });
         return;
