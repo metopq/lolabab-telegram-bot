@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PgSync } from './pgSync.js';
 
 export const FREE_STARTER_TOKENS = 1000;
 export const FREE_MONTHLY_TOKENS = 1000;
@@ -48,14 +49,41 @@ export interface ChatMessageRecord {
 
 export class AppDatabase {
   private db: DatabaseSync;
+  private pgSync: PgSync | null;
 
-  constructor(dbPath = path.resolve(process.cwd(), 'data', 'app.db')) {
+  constructor(
+    dbPath = path.resolve(process.cwd(), 'data', 'app.db'),
+    databaseUrl?: string
+  ) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
-    this.init();
+    const resolvedPgUrl =
+      databaseUrl ?? (arguments.length === 0 ? process.env.DATABASE_URL?.trim() : undefined);
+    this.pgSync = resolvedPgUrl ? new PgSync(resolvedPgUrl) : null;
+    this.initSchema();
   }
 
-  private init(): void {
+  async init(): Promise<void> {
+    if (this.pgSync) {
+      await this.pgSync.initAndHydrate(this.db);
+    }
+  }
+
+  async flushSync(): Promise<void> {
+    await this.pgSync?.flush();
+  }
+
+  async closePg(): Promise<void> {
+    await this.pgSync?.close();
+  }
+
+  private syncUserRow(telegramId: number): void {
+    if (!this.pgSync) return;
+    const u = this.getUser(telegramId);
+    if (u) this.pgSync.syncUser(u);
+  }
+
+  private initSchema(): void {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
 
@@ -197,7 +225,9 @@ export class AppDatabase {
       if (username?.toLowerCase() === 'nichtmans0ry') {
         this.creditTokensFromPayment(telegramId, 'pro_grant', 0, 50_000, 'owner_grant_nichtmans0ry', 365);
       }
-      return this.refreshMonthlyTokensIfDue(telegramId);
+      const refreshed = this.refreshMonthlyTokensIfDue(telegramId);
+      this.syncUserRow(telegramId);
+      return refreshed;
     }
 
     const nextResetAt = getNextMonthlyResetAt();
@@ -213,6 +243,7 @@ export class AppDatabase {
     if (username?.toLowerCase() === 'nichtmans0ry') {
       this.creditTokensFromPayment(telegramId, 'pro_grant', 0, 50_000, 'owner_grant_nichtmans0ry', 365);
     }
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)!;
   }
 
@@ -253,6 +284,7 @@ export class AppDatabase {
          WHERE telegram_id = ?`
       )
       .run(dob, telegramId);
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)!;
   }
 
@@ -260,6 +292,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET active_persona_id = ? WHERE telegram_id = ?')
       .run(personaId, telegramId);
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)!;
   }
 
@@ -267,6 +300,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET language = ?, language_selected = 1 WHERE telegram_id = ?')
       .run(language, telegramId);
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)!;
   }
 
@@ -296,6 +330,9 @@ export class AppDatabase {
       )
       .run(REFERRAL_BONUS_TOKENS, referrerId);
 
+    this.pgSync?.syncReferral(referrerId, referredId);
+    this.syncUserRow(referredId);
+    this.syncUserRow(referrerId);
     return true;
   }
 
@@ -321,6 +358,7 @@ export class AppDatabase {
          WHERE telegram_id = ?`
       )
       .run(safeTokens, safeTokens, telegramId);
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)?.token_balance ?? 0;
   }
 
@@ -342,6 +380,7 @@ export class AppDatabase {
         'INSERT INTO payments (telegram_id, plan_id, stars_amount, tokens_added, charge_id) VALUES (?, ?, ?, ?, ?)'
       )
       .run(telegramId, planId, starsAmount, tokensAdded, chargeId);
+    this.pgSync?.syncPayment(telegramId, planId, starsAmount, tokensAdded, chargeId);
 
     this.db
       .prepare('UPDATE users SET token_balance = token_balance + ? WHERE telegram_id = ?')
@@ -350,6 +389,7 @@ export class AppDatabase {
     if (vipDays > 0) {
       this.grantVipDays(telegramId, vipDays);
     }
+    this.syncUserRow(telegramId);
 
     const buyer = this.getUser(telegramId);
     if (buyer?.referred_by) {
@@ -358,6 +398,7 @@ export class AppDatabase {
         this.db
           .prepare('UPDATE users SET token_balance = token_balance + ? WHERE telegram_id = ?')
           .run(referrerBonus, buyer.referred_by);
+        this.syncUserRow(buyer.referred_by);
         return { credited: true, referrerId: buyer.referred_by, referrerBonus };
       }
     }
@@ -386,6 +427,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET vip_until = ? WHERE telegram_id = ?')
       .run(nextVipUntil, telegramId);
+    this.syncUserRow(telegramId);
     return nextVipUntil;
   }
 
@@ -407,6 +449,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET token_balance = MAX(0, token_balance + ?) WHERE telegram_id = ?')
       .run(Math.trunc(delta), user.telegram_id);
+    this.syncUserRow(user.telegram_id);
     const updated = this.getUser(user.telegram_id)!;
     return {
       found: true,
@@ -429,12 +472,14 @@ export class AppDatabase {
     this.db
       .prepare('INSERT OR IGNORE INTO admins (username) VALUES (?)')
       .run(clean);
+    this.pgSync?.syncAdminAdd(clean);
     return clean;
   }
 
   removeDbAdminUsername(rawUsername: string): boolean {
     const clean = rawUsername.trim().replace(/^@/, '').toLowerCase();
     const res = this.db.prepare('DELETE FROM admins WHERE username = ?').run(clean);
+    this.pgSync?.syncAdminRemove(clean);
     return Number(res.changes ?? 0) > 0;
   }
 
@@ -458,6 +503,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET vip_until = ? WHERE telegram_id = ?')
       .run(vipUntil, user.telegram_id);
+    this.syncUserRow(user.telegram_id);
 
     return {
       found: true,
@@ -524,11 +570,13 @@ export class AppDatabase {
         'INSERT INTO messages (telegram_id, persona_id, role, content) VALUES (?, ?, ?, ?)'
       )
       .run(telegramId, personaId, role, content);
+    this.pgSync?.syncMessage(telegramId, personaId, role, content);
 
     if (role === 'user') {
       this.db
         .prepare('UPDATE users SET last_user_message_at = ?, proactive_count = 0 WHERE telegram_id = ?')
         .run(Date.now(), telegramId);
+      this.syncUserRow(telegramId);
     }
   }
 
@@ -577,6 +625,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET persona_mood = ? WHERE telegram_id = ?')
       .run(mood, telegramId);
+    this.syncUserRow(telegramId);
     return this.getUser(telegramId)!;
   }
 
@@ -627,6 +676,7 @@ export class AppDatabase {
          WHERE telegram_id = ?`
       )
       .run(nextStreak, now.toISOString(), tokensAdded, telegramId);
+    this.syncUserRow(telegramId);
 
     const updated = this.getUser(telegramId)!;
     return {
@@ -659,6 +709,7 @@ export class AppDatabase {
     this.db
       .prepare('DELETE FROM messages WHERE telegram_id = ? AND persona_id = ?')
       .run(telegramId, personaId);
+    this.pgSync?.syncClearHistory(telegramId, personaId);
   }
 
   getTotalUsers(): number {
@@ -725,13 +776,18 @@ export class AppDatabase {
     const info = this.db
       .prepare('INSERT INTO memories (telegram_id, persona_id, fact) VALUES (?, ?, ?)')
       .run(telegramId, personaId, clean);
+    this.pgSync?.syncMemoryAdd(telegramId, personaId, clean);
     return Number(info.lastInsertRowid);
   }
 
   deleteMemory(telegramId: number, memoryId: number): boolean {
+    const row = this.db
+      .prepare('SELECT persona_id, fact FROM memories WHERE id = ? AND telegram_id = ?')
+      .get(memoryId, telegramId) as { persona_id: string; fact: string } | undefined;
     const info = this.db
       .prepare('DELETE FROM memories WHERE id = ? AND telegram_id = ?')
       .run(memoryId, telegramId);
+    if (row) this.pgSync?.syncMemoryDelete(telegramId, row.persona_id, row.fact);
     return info.changes > 0;
   }
 
@@ -742,7 +798,9 @@ export class AppDatabase {
          ON CONFLICT(telegram_id, persona_id) DO UPDATE SET points = points + excluded.points`
       )
       .run(telegramId, personaId, delta);
-    return this.getBondPoints(telegramId, personaId);
+    const pts = this.getBondPoints(telegramId, personaId);
+    this.pgSync?.syncBond(telegramId, personaId, pts);
+    return pts;
   }
 
   getBondPoints(telegramId: number, personaId: string): number {

@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   const allowDevBypass = process.env.ALLOW_DEV_BYPASS === 'true';
 
   const db = new AppDatabase();
+  await db.init();
   const ai = new AiPersonaService(
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
