@@ -312,7 +312,7 @@ export class AppDatabase {
       .prepare(
         `UPDATE users
          SET token_balance = MAX(0, token_balance - ?),
-             total_tokens_used = total_tokens_used + ?
+             total_tokens_used = total_tokens_used + MIN(token_balance, ?)
          WHERE telegram_id = ?`
       )
       .run(safeTokens, safeTokens, telegramId);

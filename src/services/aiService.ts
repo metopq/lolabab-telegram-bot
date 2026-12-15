@@ -121,11 +121,6 @@ export class AiPersonaService {
     mood = 'playful',
     preferFastGroq = false
   ): Promise<AiReplyResult> {
-    if (!this.client) {
-      const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
-    }
-
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
     const bondStage =
       bondPoints >= 150

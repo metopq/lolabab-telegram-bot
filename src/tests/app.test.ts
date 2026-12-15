@@ -159,11 +159,37 @@ describe('AppDatabase', () => {
 
     assert.equal(db.incrementBond(101, 'maya', 25), 25);
     assert.equal(db.getBondPoints(101, 'maya'), 25);
+
+    // Exact 1k token math, 799 mega pack, 24h daily cooldown, and underflow protection
+    assert.equal(FREE_STARTER_TOKENS, 1000);
+    assert.equal(FREE_MONTHLY_TOKENS, 1000);
+    const mega = getPlanById('mega')!;
+    assert.equal(mega.stars, 799);
+    assert.equal(mega.originalStars, 1600);
+
+    const u3 = db.upsertUser(103, 'Bob', 'bob');
+    assert.equal(u3.token_balance, 1000);
+    db.deductTokens(103, 10);
+    db.deductTokens(103, 50);
+    const u3Mid = db.getUser(103)!;
+    assert.equal(u3Mid.token_balance, 940);
+    assert.equal(u3Mid.total_tokens_used, 60);
+    db.deductTokens(103, 5000);
+    const u3Empty = db.getUser(103)!;
+    assert.equal(u3Empty.token_balance, 0);
+    assert.equal(u3Empty.total_tokens_used, 1000);
+
+    const d1 = db.claimDailyReward(103, new Date('2026-12-16T00:00:00Z'));
+    assert.equal(d1.claimed, true);
+    const dEarly = db.claimDailyReward(103, new Date('2026-12-16T23:59:00Z'));
+    assert.equal(dEarly.claimed, false);
+    const dNext = db.claimDailyReward(103, new Date('2026-12-17T00:00:01Z'));
+    assert.equal(dNext.claimed, true);
   });
 });
 
 describe('AiPersonaService Helpers', () => {
-  it('extracts nicknames and personal facts and clamps long replies', () => {
+  it('extracts nicknames and personal facts, clamps long replies, and keeps exact token rates', async () => {
     const ai = new AiPersonaService();
     assert.equal(ai.extractMemoryFact('please call me Daddy'), 'Prefers to be called "Daddy"');
     assert.equal(ai.extractMemoryFact('i live in Zurich'), 'i live in Zurich');
@@ -173,5 +199,10 @@ describe('AiPersonaService Helpers', () => {
       'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.';
     const clamped = ai.clampToShortReply(longText, 12);
     assert.ok(clamped.split(' ').length <= 12);
+
+    const textRes = await ai.generateReply(PERSONAS[0], [], 'hey wyd', 'Bob');
+    assert.equal(textRes.tokensUsed, 10);
+    const voiceRes = await ai.generateReplyFromAudio(PERSONAS[0], [], '', 'audio/webm', 'Bob');
+    assert.equal(voiceRes.tokensUsed, 50);
   });
 });
