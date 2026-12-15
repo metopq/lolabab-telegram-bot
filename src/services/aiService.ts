@@ -88,7 +88,12 @@ export class AiPersonaService {
 
     try {
       const modelsToTry = Array.from(
-        new Set([this.model, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])
+        new Set([
+          this.model,
+          'gemini-3.5-flash-lite',
+          'gemini-3.5-flash',
+          'gemini-3.8-flash',
+        ])
       );
       let response: Awaited<ReturnType<typeof this.client.models.generateContent>> | null = null;
       let lastModelErr: unknown;
@@ -101,7 +106,7 @@ export class AiPersonaService {
               config: {
                 systemInstruction: `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`,
                 temperature: 0.9,
-                maxOutputTokens: 80,
+                maxOutputTokens: 250,
               },
             })
           );
@@ -300,7 +305,7 @@ export class AiPersonaService {
     }
   }
 
-  private async callGeminiWithRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
+  private async callGeminiWithRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
     let lastErr: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
@@ -308,9 +313,9 @@ export class AiPersonaService {
       } catch (err: unknown) {
         lastErr = err;
         const status = (err as { status?: number })?.status;
-        const retryable = status === 503 || status === 429;
+        const retryable = status === 503;
         if (!retryable || attempt === retries) break;
-        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, 400));
       }
     }
     throw lastErr;
@@ -383,6 +388,18 @@ export class AiPersonaService {
     }
   }
 
+  private pickNonRepeating(options: string[], history: ChatMessageRecord[]): string {
+    const recentAssistant = new Set(
+      history
+        .filter((m) => m.role === 'assistant')
+        .slice(-12)
+        .map((m) => m.content.trim().toLowerCase())
+    );
+    const fresh = options.filter((o) => !recentAssistant.has(o.trim().toLowerCase()));
+    const pool = fresh.length > 0 ? fresh : options;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   private generateSmartFallbackReply(
     persona: Persona,
     history: ChatMessageRecord[],
@@ -391,14 +408,20 @@ export class AiPersonaService {
   ): string {
     const lower = userMessage.toLowerCase().trim();
     const isFirstTurn = history.length === 0;
-    const idx = history.length;
 
     if (/\b(hi|hello|hey|yo|sup|hola|good morning|good evening)\b/.test(lower)) {
       if (isFirstTurn) {
         return `hey ${userName}, just chilling in ${persona.city} rn. what's good?`;
       }
-      const greetings = ['hey, what you up to?', 'yo, how is your day going?', 'heyy, just got on my phone'];
-      return greetings[idx % greetings.length];
+      return this.pickNonRepeating(
+        [
+          'hey, what you up to?',
+          'yo, how is your day going?',
+          'heyy, just got on my phone',
+          'hey there, surviving the day?',
+        ],
+        history
+      );
     }
 
     if (/\b(movie|film|cinema|watch)\b/.test(lower)) {
@@ -409,46 +432,93 @@ export class AiPersonaService {
       return `been looping ${persona.favoriteSong} lately. what do you listen to?`;
     }
 
-    if (/\b(food|eat|hungry|dinner|lunch|pizza)\b/.test(lower)) {
+    if (/\b(food|eat|hungry|dinner|lunch|pizza|taco|ramen)\b/.test(lower)) {
       return `craving ${persona.favoriteFood} rn tbh. what are you eating?`;
     }
 
     if (/\b(how are you|how r u|wyd|what are you doing|whats up|what's up)\b/.test(lower)) {
-      return `not much, just messing around with ${persona.interests[0].toLowerCase()}. you free rn?`;
+      return this.pickNonRepeating(
+        [
+          `not much, just messing around with ${persona.interests[0].toLowerCase()}. you free rn?`,
+          'just laying down scrolling on my phone lol, wbu?',
+          'honestly just decompressing rn, what are you getting into?',
+        ],
+        history
+      );
     }
 
     if (/\b(name|who are you|about you|tell me about)\b/.test(lower)) {
       return `i'm ${persona.name}, ${persona.age}, from ${persona.city}. mostly into ${persona.interests.slice(0, 2).join(' and ').toLowerCase()}.`;
     }
 
-    if (/\b(bored|sad|tired|lonely|stressed|sucked)\b/.test(lower)) {
-      const empathy = [
-        'ugh that sounds rough. long day?',
-        'damn i feel that. you off work now at least?',
-        'yeah those days drain everything out of you.',
-      ];
-      return empathy[idx % empathy.length];
+    if (/\b(love|llove|miss|cute|pretty|hot|sexy|sex|kiss|bed|horny|naughty)\b/.test(lower)) {
+      return this.pickNonRepeating(
+        [
+          'oh someone is feeling bold tonight lol',
+          'haha slow down, you always this direct?',
+          'lol i like the confidence though, keep talking',
+          'damn okay, straight to the point huh 😉',
+        ],
+        history
+      );
+    }
+
+    if (/\b(wtf|wth|bruh|bro|weird|spam|bot|repeat|same)\b/.test(lower)) {
+      return this.pickNonRepeating(
+        [
+          'my bad, my signal was lagging for a sec lol. what were u saying?',
+          'haha okay fair, i zoned out for a second. talk to me',
+          'oops my bad, phone glitched out. im here now',
+        ],
+        history
+      );
+    }
+
+    if (/\b(bored|sad|tired|lonely|stressed|sucked|rough|brutal)\b/.test(lower)) {
+      return this.pickNonRepeating(
+        [
+          'ugh that sounds rough. long day?',
+          'damn i feel that. you off work now at least?',
+          'yeah those days drain everything out of you.',
+          'oof, definitely sounds like you need a break tonight.',
+        ],
+        history
+      );
     }
 
     if (/^(ok|okay|k|cool|nice|lol|haha|yeah|yep|nah|nope|idk|same)$/i.test(lower)) {
-      const dryReplies = [
-        'lol dry much? what are you actually doing rn',
-        'haha fair. anyway, survive your day okay?',
-        'you sound half asleep lol',
-      ];
-      return dryReplies[idx % dryReplies.length];
+      return this.pickNonRepeating(
+        [
+          'lol dry much? what are you actually doing rn',
+          'haha fair. anyway, survive your day okay?',
+          'you sound half asleep lol',
+          'alright alright, i see how it is lol',
+        ],
+        history
+      );
     }
 
     if (lower.endsWith('?')) {
-      return `depends on my mood tbh, probably something spontaneous. what about you?`;
+      return this.pickNonRepeating(
+        [
+          'depends on my mood tbh, probably something spontaneous. what about you?',
+          'hmm good question, i usually just go with the vibe in the moment.',
+          'honestly hard to pick one, what would you go with?',
+        ],
+        history
+      );
     }
 
-    const followUps = [
-      'wait fr? okay i need the backstory on that.',
-      'haha no way, that actually sounds hilarious.',
-      'fair enough, i can respect that.',
-      'wait what happened after that?',
-    ];
-    return followUps[idx % followUps.length];
+    return this.pickNonRepeating(
+      [
+        'wait fr? okay i need the backstory on that.',
+        'haha no way, that actually sounds hilarious.',
+        'fair enough, i can respect that.',
+        'wait what happened after that?',
+        'honestly i kinda get where u are coming from.',
+        'lowkey didn’t expect you to say that lol.',
+      ],
+      history
+    );
   }
 }

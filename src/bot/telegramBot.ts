@@ -932,12 +932,14 @@ export function createTelegramBot(
       const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
       const history = db.getRecentMessages(ctx.from.id, persona.id, 30);
 
-      // Background AI fact extraction so she remembers everything told across languages
-      void ai.extractFactsWithAi(text, memories).then((facts) => {
-        for (const fact of facts) {
-          db.addMemory(ctx.from!.id, persona.id, fact);
-        }
-      });
+      // Periodic background AI fact extraction (avoids burning extra Gemini RPM on every short message)
+      if (text.trim().length >= 30 && history.length % 4 === 0) {
+        void ai.extractFactsWithAi(text, memories).then((facts) => {
+          for (const fact of facts) {
+            db.addMemory(ctx.from!.id, persona.id, fact);
+          }
+        });
+      }
 
       // Natural 2-4.5s human typing delay during longer engaged chats (safe under webhook timeout)
       if (history.length >= 6 && Math.random() < 0.3) {
