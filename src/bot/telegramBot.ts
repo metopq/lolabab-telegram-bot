@@ -527,6 +527,25 @@ export function createTelegramBot(
     );
   });
 
+  bot.command('admin', async (ctx) => {
+    if (!ctx.from) return;
+    const adminUsernames = (process.env.ADMIN_USERNAMES ?? 'emperorinc')
+      .split(',')
+      .map((s) => s.trim().replace(/^@/, '').toLowerCase())
+      .filter(Boolean);
+    const caller = (ctx.from.username ?? '').toLowerCase();
+    if (!caller || !adminUsernames.includes(caller)) {
+      await ctx.reply('⛔ Admin only.');
+      return;
+    }
+
+    const s = db.getAdminStats();
+    await ctx.reply(
+      `👑 *Admin Dashboard (@lolababbot)*\n\n• Total Users: *${s.totalUsers}*\n• Active Today: *${s.activeToday}*\n• Total Messages: *${s.totalMessages}*\n• Paid Orders: *${s.totalPayments}*\n• Total Stars Earned: *⭐ ${s.totalStarsEarned}*\n\n💰 *Where Payments Go:*\nTelegram Stars go directly to *@lolababbot*'s Telegram Balance (tap bot profile → Balance / Fragment.com).`,
+      { parse_mode: 'Markdown' }
+    );
+  });
+
   bot.command('verify', async (ctx) => {
     if (!ctx.from) return;
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);

@@ -539,6 +539,34 @@ export class AppDatabase {
     return row.count;
   }
 
+  getAdminStats(): {
+    totalUsers: number;
+    activeToday: number;
+    totalMessages: number;
+    totalPayments: number;
+    totalStarsEarned: number;
+  } {
+    const today = new Date().toISOString().slice(0, 10);
+    const users = (this.db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
+    const active = (
+      this.db
+        .prepare('SELECT COUNT(*) as c FROM users WHERE last_message_date = ?')
+        .get(today) as { c: number }
+    ).c;
+    const msgs = (this.db.prepare('SELECT COUNT(*) as c FROM messages').get() as { c: number }).c;
+    const pay = this.db
+      .prepare('SELECT COUNT(*) as cnt, COALESCE(SUM(stars_amount), 0) as stars FROM payments WHERE stars_amount > 0')
+      .get() as { cnt: number; stars: number };
+
+    return {
+      totalUsers: users,
+      activeToday: active,
+      totalMessages: msgs,
+      totalPayments: pay.cnt,
+      totalStarsEarned: pay.stars,
+    };
+  }
+
   getMemories(telegramId: number, personaId: string): Array<{ id: number; fact: string }> {
     return this.db
       .prepare(
