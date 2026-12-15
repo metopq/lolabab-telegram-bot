@@ -521,26 +521,45 @@ export class AppDatabase {
     return this.getUser(telegramId)!;
   }
 
+  getNextDailyClaimAt(user: UserRecord): number {
+    if (!user.last_daily_claim) return 0;
+    const raw = user.last_daily_claim.trim();
+    if (raw.includes('T')) {
+      const parsed = Date.parse(raw);
+      return Number.isFinite(parsed) ? parsed + 24 * 60 * 60 * 1000 : 0;
+    }
+    const parsedDay = Date.parse(`${raw}T00:00:00.000Z`);
+    return Number.isFinite(parsedDay) ? parsedDay + 24 * 60 * 60 * 1000 : 0;
+  }
+
   claimDailyReward(telegramId: number, now = new Date()): {
     claimed: boolean;
     streak: number;
     tokensAdded: number;
     tokenBalance: number;
+    nextClaimAt: number;
   } {
     const user = this.getUser(telegramId)!;
-    const today = now.toISOString().slice(0, 10);
-    if (user.last_daily_claim === today) {
+    const nowMs = now.getTime();
+    const existingNextClaimAt = this.getNextDailyClaimAt(user);
+
+    if (existingNextClaimAt > nowMs) {
       return {
         claimed: false,
         streak: user.daily_streak,
         tokensAdded: 0,
         tokenBalance: user.token_balance,
+        nextClaimAt: existingNextClaimAt,
       };
     }
 
-    const yesterday = new Date(now.getTime() - 86400000).toISOString().slice(0, 10);
-    const nextStreak = user.last_daily_claim === yesterday ? Math.min(7, user.daily_streak + 1) : 1;
+    const lastClaimMs = user.last_daily_claim
+      ? Date.parse(user.last_daily_claim.includes('T') ? user.last_daily_claim : `${user.last_daily_claim}T00:00:00.000Z`)
+      : 0;
+    const withinStreakWindow = lastClaimMs > 0 && nowMs - lastClaimMs <= 48 * 60 * 60 * 1000;
+    const nextStreak = withinStreakWindow ? Math.min(7, user.daily_streak + 1) : 1;
     const tokensAdded = 50;
+    const nextClaimAt = nowMs + 24 * 60 * 60 * 1000;
 
     this.db
       .prepare(
@@ -548,7 +567,7 @@ export class AppDatabase {
          SET daily_streak = ?, last_daily_claim = ?, token_balance = token_balance + ?
          WHERE telegram_id = ?`
       )
-      .run(nextStreak, today, tokensAdded, telegramId);
+      .run(nextStreak, now.toISOString(), tokensAdded, telegramId);
 
     const updated = this.getUser(telegramId)!;
     return {
@@ -556,6 +575,7 @@ export class AppDatabase {
       streak: nextStreak,
       tokensAdded,
       tokenBalance: updated.token_balance,
+      nextClaimAt,
     };
   }
 

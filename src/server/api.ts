@@ -115,6 +115,7 @@ export function createApiServer(
         language: user.language || 'en',
         dailyStreak: user.daily_streak,
         lastDailyClaim: user.last_daily_claim,
+        nextDailyClaimAt: db.getNextDailyClaimAt(user),
         personaMood: user.persona_mood || 'playful',
         proactiveEnabled: Boolean(user.proactive_enabled),
         isVip: db.isUserVip(user.telegram_id),

@@ -737,6 +737,21 @@ function startTimers() {
       const s = Math.floor((mLeft % 60000) / 1000);
       monthlyEl.textContent = `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
     }
+    const dailyBtn = document.getElementById('dailyClaimBtn');
+    if (dailyBtn) {
+      const nextClaimAt = currentUser?.nextDailyClaimAt || 0;
+      if (nextClaimAt > now) {
+        const dLeft = Math.max(0, nextClaimAt - now);
+        const dh = Math.floor(dLeft / 3600000);
+        const dm = Math.floor((dLeft % 3600000) / 60000);
+        const ds = Math.floor((dLeft % 60000) / 1000);
+        dailyBtn.disabled = true;
+        dailyBtn.textContent = `⏳ Next +50 tokens in ${String(dh).padStart(2, '0')}h ${String(dm).padStart(2, '0')}m ${String(ds).padStart(2, '0')}s`;
+      } else {
+        dailyBtn.disabled = false;
+        dailyBtn.textContent = t('dailyClaimBtn');
+      }
+    }
   }
 
   tick();
@@ -1294,11 +1309,15 @@ document.getElementById('dailyClaimBtn').addEventListener('click', async () => {
   const btn = document.getElementById('dailyClaimBtn');
   try {
     const res = await api('/api/daily-claim', { method: 'POST' });
+    if (currentUser && res.nextClaimAt) {
+      currentUser.nextDailyClaimAt = res.nextClaimAt;
+      currentUser.dailyStreak = res.streak;
+    }
     if (!res.claimed) {
-      btn.textContent = `✅ Claimed Today (Streak: ${res.streak}/7)`;
       return;
     }
     updateQuotaUI(res.tokenBalance);
+    btn.disabled = true;
     btn.textContent = `🎉 +${res.tokensAdded} tokens! (Streak: ${res.streak}/7)`;
   } catch (err) {
     btn.textContent = err.message;
