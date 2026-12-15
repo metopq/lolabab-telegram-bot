@@ -189,7 +189,8 @@ export class NeuralTtsService {
     gender: PersonaGender,
     language = 'en',
     style: VoiceStyle = 'sultry',
-    personaId?: string
+    personaId?: string,
+    fastMode = false
   ): Promise<Buffer> {
     const cleanText = this.cleanForSpeech(text);
     const cacheKey = `${personaId || 'default'}:${language}:${gender}:${style}:${cleanText}`;
@@ -205,7 +206,7 @@ export class NeuralTtsService {
       return buf;
     };
 
-    if (this.geminiClient) {
+    if (this.geminiClient && !fastMode) {
       try {
         const mp3 = await Promise.race([
           this.tryGeminiVoice(cleanText, gender, language, style, personaId),

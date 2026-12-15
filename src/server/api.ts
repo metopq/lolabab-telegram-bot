@@ -467,7 +467,8 @@ export function createApiServer(
           persona.gender,
           user.language || 'en',
           voiceStyle,
-          persona.id
+          persona.id,
+          true
         );
         audioBase64 = mp3.toString('base64');
       } catch (ttsErr) {
@@ -537,7 +538,8 @@ export function createApiServer(
         persona.gender,
         user.language || 'en',
         voiceStyle,
-        persona.id
+        persona.id,
+        true
       );
       replyAudioBase64 = mp3.toString('base64');
     } catch (ttsErr) {
