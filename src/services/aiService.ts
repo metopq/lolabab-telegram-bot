@@ -112,15 +112,15 @@ export class AiPersonaService {
       const finalReply = this.clampToShortReply(rawReply, 30);
 
       const tokensUsed = Math.max(
-        15,
-        Math.ceil((userMessage.length + finalReply.length) / 3) + 15
+        80,
+        Math.ceil((userMessage.length + finalReply.length) / 2) + 65
       );
 
       return { reply: finalReply, tokensUsed };
     } catch (err) {
       console.error('[AI] Gemini API error, falling back to smart reply:', err);
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: Math.ceil((userMessage.length + reply.length) / 3) };
+      return { reply, tokensUsed: Math.max(80, Math.ceil((userMessage.length + reply.length) / 2) + 65) };
     }
   }
 
@@ -180,7 +180,7 @@ export class AiPersonaService {
         reply: safety.allowed
           ? reply
           : `Hey ${userName}, let's keep things fun and flirty!`,
-        tokensUsed: Math.max(25, Math.ceil(reply.length / 3) + 25),
+        tokensUsed: Math.max(200, Math.ceil(reply.length / 2) + 160),
       };
     } catch (err) {
       console.error('[AI] Gemini audio error:', err);

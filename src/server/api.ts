@@ -115,6 +115,8 @@ export function createApiServer(
         lastDailyClaim: user.last_daily_claim,
         personaMood: user.persona_mood || 'playful',
         proactiveEnabled: Boolean(user.proactive_enabled),
+        isVip: db.isUserVip(user.telegram_id),
+        vipUntil: user.vip_until,
         referralCount,
         referralLink: `https://t.me/${botUsername}?start=ref_${user.telegram_id}`,
       },
@@ -201,6 +203,13 @@ export function createApiServer(
       res.status(404).json({ error: 'Persona not found.' });
       return;
     }
+    if (persona.isVip && !db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: `${persona.name} is a VIP persona. Unlock VIP ($5/mo — 50% OFF) for 10,000 tokens & all models!`,
+        vipRequired: true,
+      });
+      return;
+    }
 
     db.setActivePersona(user.telegram_id, persona.id);
     const history = db.getRecentMessages(user.telegram_id, persona.id, 30);
@@ -250,6 +259,10 @@ export function createApiServer(
 
   app.post('/api/tts', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
+    if (!db.isUserVip(user.telegram_id)) {
+      res.status(402).json({ error: 'Voice chat is VIP-only ($5/mo — 50% OFF, 10,000 tokens).', vipRequired: true });
+      return;
+    }
     const text = String(req.body?.text ?? '').trim();
     const personaId = String(req.body?.personaId ?? user.active_persona_id);
     const style = (String(req.body?.style ?? 'sultry') as VoiceStyle) || 'sultry';
@@ -282,6 +295,13 @@ export function createApiServer(
     const persona = getPersonaById(personaId);
     if (!persona) {
       res.status(404).json({ error: 'Persona not found.' });
+      return;
+    }
+    if (persona.isVip && !db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: `${persona.name} is VIP-only. Upgrade to VIP ($5/mo, was $10) in Plans!`,
+        vipRequired: true,
+      });
       return;
     }
 
@@ -337,6 +357,13 @@ export function createApiServer(
 
   app.post('/api/voice-chat', requireTelegramAuth, async (req: AuthedRequest, res: Response) => {
     const user = req.tgUser!;
+    if (!db.isUserVip(user.telegram_id)) {
+      res.status(402).json({
+        error: 'Live Voice is VIP-only ($5/mo — 50% OFF, 10,000 tokens).',
+        vipRequired: true,
+      });
+      return;
+    }
     const audioBase64 = String(req.body?.audioBase64 ?? '');
     const mimeType = String(req.body?.mimeType ?? 'audio/webm');
     const personaId = String(req.body?.personaId ?? user.active_persona_id);

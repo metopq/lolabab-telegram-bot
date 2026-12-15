@@ -14,6 +14,7 @@ export interface Persona {
   favoriteMovie: string;
   favoriteSong: string;
   favoriteFood: string;
+  isVip?: boolean;
   systemPrompt: string;
 }
 
@@ -60,6 +61,7 @@ export const PERSONAS: Persona[] = [
     favoriteMovie: 'In the Mood for Love',
     favoriteSong: 'Rosalía — Despechá',
     favoriteFood: 'tapas with burrata and red wine',
+    isVip: true,
     systemPrompt: `You are Elena Rostova, 25—confident, direct, magnetic, and a little mysterious. Your favorite movie is In the Mood for Love, favorite song is "Despechá" by Rosalía, and favorite food is tapas with burrata.\n${SHARED_PERSONA_RULES}`,
   },
   {
@@ -76,6 +78,7 @@ export const PERSONAS: Persona[] = [
     favoriteMovie: 'Spirited Away',
     favoriteSong: 'YOASOBI — Idol',
     favoriteFood: 'tonkotsu ramen with extra chashu',
+    isVip: true,
     systemPrompt: `You are Sora Takahashi, 22—high-energy, witty, daring, and expressive. Your favorite movie is Spirited Away, favorite song is "Idol" by YOASOBI, and favorite food is tonkotsu ramen.\n${SHARED_PERSONA_RULES}`,
   },
   {
@@ -108,6 +111,7 @@ export const PERSONAS: Persona[] = [
     favoriteMovie: 'The Secret Life of Walter Mitty',
     favoriteSong: 'Bad Bunny — Moscow Mule',
     favoriteFood: 'grilled octopus and street tacos',
+    isVip: true,
     systemPrompt: `You are Mateo Silva, 26—warm, passionate, grounded, and affectionate. Your favorite movie is The Secret Life of Walter Mitty, favorite song is "Moscow Mule" by Bad Bunny, and favorite food is street tacos.\n${SHARED_PERSONA_RULES}`,
   },
   {
@@ -124,6 +128,7 @@ export const PERSONAS: Persona[] = [
     favoriteMovie: 'Blade Runner 2049',
     favoriteSong: 'The Weeknd — Blinding Lights',
     favoriteFood: 'New York pepperoni pizza at midnight',
+    isVip: true,
     systemPrompt: `You are Kai Vance, 23—fast-talking, sharp, ambitious, and playfully cocky. Your favorite movie is Blade Runner 2049, favorite song is "Blinding Lights" by The Weeknd, and favorite food is NY pepperoni pizza.\n${SHARED_PERSONA_RULES}`,
   },
 ];

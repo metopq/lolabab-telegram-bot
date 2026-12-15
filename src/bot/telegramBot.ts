@@ -142,7 +142,8 @@ export function createTelegramBot(
     const kb = new InlineKeyboard();
     PERSONAS.forEach((p, idx) => {
       const icon = p.gender === 'girl' ? '👩' : '👨';
-      kb.text(`${icon} ${p.name}`, `select_persona:${p.id}`);
+      const lock = p.isVip ? ' 🔒' : '';
+      kb.text(`${icon} ${p.name}${lock}`, `select_persona:${p.id}`);
       if (idx % 2 === 1) kb.row();
     });
     if (hasHttpsWebApp && config.webAppUrl) {
@@ -639,7 +640,8 @@ export function createTelegramBot(
       plan.id,
       plan.stars,
       plan.tokens,
-      payment.telegram_payment_charge_id
+      payment.telegram_payment_charge_id,
+      plan.vipDays ?? 0
     );
     const user = db.getUser(ctx.from.id)!;
     if (payRes.credited) {
@@ -669,6 +671,19 @@ export function createTelegramBot(
     }
 
     db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (persona.isVip && !db.isUserVip(ctx.from.id)) {
+      await ctx.answerCallbackQuery({ text: `${persona.name} is a VIP persona 🔒` });
+      const vipPlan = getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Unlock VIP — ⭐ ${vipPlan.stars} ($5, was $10) • 10k tokens`,
+        `buy_plan:${vipPlan.id}`
+      );
+      await ctx.reply(
+        `🔒 *${persona.name}* (${persona.age}, ${persona.city}) is a *VIP Persona*.\n_${persona.vibe}_\n\nUpgrade to *VIP Monthly ($5/mo — 50% OFF, was $10)* to unlock:\n• 👩👨 All 4 VIP Girls & Boys\n• 🎙️ Live Voice Calls & Voice Notes\n• 🪙 *10,000 tokens* included`,
+        { parse_mode: 'Markdown', reply_markup: kb }
+      );
+      return;
+    }
     db.setActivePersona(ctx.from.id, persona.id);
     await ctx.answerCallbackQuery({ text: `Switched to ${persona.name}` });
 
@@ -765,6 +780,18 @@ export function createTelegramBot(
   bot.on('message:voice', async (ctx) => {
     if (!ctx.from) return;
     const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.isUserVip(ctx.from.id)) {
+      const vipPlan = getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Unlock VIP Voice — ⭐ ${vipPlan.stars} ($5, was $10)`,
+        `buy_plan:${vipPlan.id}`
+      );
+      await ctx.reply(
+        `🔒 *Voice Chats & Voice Notes are VIP-only!*\n\nGet *VIP Monthly ($5/mo — 50% OFF, was $10)* for *10,000 tokens*, Live Voice, and all 4 VIP personas.`,
+        { parse_mode: 'Markdown', reply_markup: kb }
+      );
+      return;
+    }
     if (!db.hasTokenBalance(ctx.from.id)) {
       await ctx.reply(
         '🪙 You are out of AI tokens! Tap /plans to top up or /invite friends for +2,500 free tokens each.'

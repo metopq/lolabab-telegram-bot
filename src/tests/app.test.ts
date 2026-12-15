@@ -8,6 +8,7 @@ import { isAtLeast18, checkMessageSafety } from '../utils/safety.js';
 import { verifyTelegramInitData } from '../utils/telegramAuth.js';
 import { AppDatabase, FREE_STARTER_TOKENS, FREE_MONTHLY_TOKENS, REFERRAL_BONUS_TOKENS } from '../db/database.js';
 import { TOKEN_PLANS, getPlanById } from '../billing/plans.js';
+import { PERSONAS } from '../personas/catalog.js';
 import { AiPersonaService } from '../services/aiService.js';
 
 describe('Safety & Age Verification', () => {
@@ -115,6 +116,14 @@ describe('AppDatabase', () => {
     assert.equal(adjPlus.newBalance, u1Before + Math.round(starter.tokens * 0.2) + 500);
     const adjMinus = db.adjustTokensByUsername('alice', -200);
     assert.equal(adjMinus.newBalance, adjPlus.newBalance - 200);
+
+    // VIP Monthly Pass ($5/mo = 250 Stars, 10,000 tokens + 30d VIP) + 2 girls / 2 boys locked
+    assert.equal(db.isUserVip(101), false);
+    const vipMonthly = getPlanById('vip_monthly')!;
+    db.creditTokensFromPayment(101, vipMonthly.id, vipMonthly.stars, vipMonthly.tokens, 'charge_vip', vipMonthly.vipDays);
+    assert.equal(db.isUserVip(101), true);
+    assert.equal(PERSONAS.filter((p) => p.gender === 'girl' && p.isVip).length, 2);
+    assert.equal(PERSONAS.filter((p) => p.gender === 'boy' && p.isVip).length, 2);
 
     // Monthly 2,000 token refresh when reset timer expires
     const beforeMonthly = db.getUser(101)!;

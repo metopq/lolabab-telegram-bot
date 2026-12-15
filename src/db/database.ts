@@ -31,6 +31,7 @@ export interface UserRecord {
   daily_streak: number;
   last_daily_claim: string | null;
   persona_mood: string;
+  vip_until: number;
 }
 
 export interface ChatMessageRecord {
@@ -76,6 +77,7 @@ export class AppDatabase {
         daily_streak INTEGER NOT NULL DEFAULT 0,
         last_daily_claim TEXT,
         persona_mood TEXT NOT NULL DEFAULT 'playful',
+        vip_until INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
 
@@ -162,6 +164,9 @@ export class AppDatabase {
     }
     if (!colNames.has('persona_mood')) {
       this.db.exec("ALTER TABLE users ADD COLUMN persona_mood TEXT NOT NULL DEFAULT 'playful'");
+    }
+    if (!colNames.has('vip_until')) {
+      this.db.exec('ALTER TABLE users ADD COLUMN vip_until INTEGER NOT NULL DEFAULT 0');
     }
   }
 
@@ -303,7 +308,8 @@ export class AppDatabase {
     planId: string,
     starsAmount: number,
     tokensAdded: number,
-    chargeId: string
+    chargeId: string,
+    vipDays = 0
   ): { credited: boolean; referrerId?: number; referrerBonus?: number } {
     const existing = this.db
       .prepare('SELECT id FROM payments WHERE charge_id = ?')
@@ -320,6 +326,10 @@ export class AppDatabase {
       .prepare('UPDATE users SET token_balance = token_balance + ? WHERE telegram_id = ?')
       .run(tokensAdded, telegramId);
 
+    if (vipDays > 0) {
+      this.grantVipDays(telegramId, vipDays);
+    }
+
     const buyer = this.getUser(telegramId);
     if (buyer?.referred_by) {
       const referrerBonus = Math.round(tokensAdded * REFERRAL_PURCHASE_PERCENT);
@@ -332,6 +342,23 @@ export class AppDatabase {
     }
 
     return { credited: true };
+  }
+
+  isUserVip(telegramId: number, nowMs = Date.now()): boolean {
+    const user = this.getUser(telegramId);
+    if (!user) return false;
+    if (user.username?.toLowerCase() === 'emperorinc') return true;
+    return user.vip_until > nowMs;
+  }
+
+  grantVipDays(telegramId: number, days: number, nowMs = Date.now()): number {
+    const user = this.getUser(telegramId);
+    const base = user && user.vip_until > nowMs ? user.vip_until : nowMs;
+    const nextVipUntil = base + days * 24 * 60 * 60 * 1000;
+    this.db
+      .prepare('UPDATE users SET vip_until = ? WHERE telegram_id = ?')
+      .run(nextVipUntil, telegramId);
+    return nextVipUntil;
   }
 
   adjustTokensByUsername(

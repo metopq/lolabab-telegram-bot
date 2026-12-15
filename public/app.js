@@ -763,17 +763,18 @@ function renderPersonas() {
   personaGrid.innerHTML = filtered
     .map((raw) => {
       const p = getLocalizedPersona(raw);
+      const locked = Boolean(raw.isVip && !currentUser?.isVip);
       return `
       <div class="persona-card">
         <img class="persona-avatar" src="${p.avatarUrl}" alt="${p.name}" />
         <div class="persona-info">
           <div class="persona-top">
             <span class="persona-name">${p.name}, ${p.age}</span>
-            <span class="ai-tag">${t('aiBadge')}</span>
+            <span class="ai-tag">${locked ? '🔒 VIP' : t('aiBadge')}</span>
           </div>
           <div class="persona-meta">${p.city} • ${p.vibe}</div>
           <p class="persona-bio">${p.bio}</p>
-          <button class="btn primary" data-select-persona="${p.id}">${t('chatVoiceBtn')}</button>
+          <button class="btn primary" data-select-persona="${p.id}">${locked ? '🔒 VIP ($5/mo)' : t('chatVoiceBtn')}</button>
         </div>
       </div>
     `;
@@ -849,6 +850,11 @@ function renderHistory(history, persona) {
 }
 
 async function selectPersona(personaId) {
+  const target = personas.find((p) => p.id === personaId);
+  if (target?.isVip && !currentUser?.isVip) {
+    switchTab('plans');
+    return;
+  }
   const data = await api('/api/personas/select', {
     method: 'POST',
     body: JSON.stringify({ personaId }),
@@ -861,6 +867,10 @@ async function selectPersona(personaId) {
 }
 
 function openVoiceModal() {
+  if (!currentUser?.isVip) {
+    switchTab('plans');
+    return;
+  }
   const persona = getActivePersona();
   voiceAvatar.src = persona.avatarUrl;
   voicePersonaName.textContent = persona.name;
