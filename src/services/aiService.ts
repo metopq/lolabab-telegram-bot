@@ -150,15 +150,18 @@ export class AiPersonaService {
         : '';
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Keep it as short as possible (1 short sentence, max 14 words).`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
       return { reply, tokensUsed: 10 };
     }
 
+    const cleanHistory = history.filter(
+      (msg) => !/\b(kill myself|suicide|end my life|want to die|wanna die|hurt myself)\b/i.test(msg.content)
+    );
     const contents = [
-      ...history.map((msg) => ({
+      ...cleanHistory.map((msg) => ({
         role: msg.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: msg.content }],
       })),
@@ -761,12 +764,13 @@ export class AiPersonaService {
       );
     }
 
-    if (/\b(wtf|wth|bruh|bro|weird|spam|bot|repeat|same)\b/.test(lower)) {
+    if (/\b(wtf|wth|bruh|bro|weird|spam|bot|repeat|same|lag|laggin|lagging)\b/.test(lower)) {
       return this.pickNonRepeating(
         [
-          'my bad, my signal was lagging for a sec lol. what were u saying?',
-          'haha okay fair, i zoned out for a second. talk to me',
-          'oops my bad, phone glitched out. im here now',
+          'bro my brain buffered for two seconds lol, say that again',
+          'lmao chill im not lagging, im just half asleep',
+          'bot?? rude, i literally just blinked lol',
+          'okay fair i zoned out for a sec, what were u saying',
         ],
         history
       );
@@ -809,12 +813,12 @@ export class AiPersonaService {
 
     return this.pickNonRepeating(
       [
-        'wait fr? lol',
-        'tell me more ngl',
-        'okayy i see you',
-        'haha fair enough',
-        'lowkey didn’t expect that lol',
-        'say less haha',
+        'wait fr? okay that’s actually funny',
+        'lmao okay i respect the honesty',
+        'not u saying that with a straight face lol',
+        'haha fair enough, i’ll allow it',
+        'lowkey didn’t expect that from u lol',
+        'wait what, explain yourself rn',
       ],
       history
     );

@@ -2,6 +2,10 @@ const SEVERE_BLOCKED_PATTERNS: RegExp[] = [
   /\b(underage|minor|child\s+porn|loli|shota)\b/i,
 ];
 
+const SELF_HARM_PATTERNS: RegExp[] = [
+  /\b(kill myself|suicide|end my life|want to die|wanna die|hurt myself)\b/i,
+];
+
 const FLIRTY_DEFLECT_PATTERNS: RegExp[] = [
   /\b(porn|pornography|xxx|hentai|nsfw|nude|nudes|naked|sexting)\b/i,
   /\b(blowjob|handjob|fuck\s+me|suck\s+my|explicit\s+sex|erotic\s+roleplay)\b/i,
@@ -18,6 +22,7 @@ export interface SafetyCheckResult {
   allowed: boolean;
   reason?: string;
   inCharacterReply?: string;
+  skipHistory?: boolean;
 }
 
 export function checkMessageSafety(text: string): SafetyCheckResult {
@@ -27,6 +32,17 @@ export function checkMessageSafety(text: string): SafetyCheckResult {
   }
   if (normalized.length > 2000) {
     return { allowed: false, reason: 'Message is too long (max 2000 characters).' };
+  }
+  for (const pattern of SELF_HARM_PATTERNS) {
+    if (pattern.test(normalized)) {
+      return {
+        allowed: false,
+        skipHistory: true,
+        reason: 'Self-harm support.',
+        inCharacterReply:
+          'hey please don’t talk like that. if you’re actually going through something heavy, talk to someone you trust or reach out to 988 / a local helpline right now 💛',
+      };
+    }
   }
   for (const pattern of SEVERE_BLOCKED_PATTERNS) {
     if (pattern.test(normalized)) {

@@ -1009,8 +1009,10 @@ export function createTelegramBot(
         }
         const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
         db.deductTokens(ctx.from.id, 10);
-        db.recordMessage(ctx.from.id, activePersona.id, 'user', text);
-        db.recordMessage(ctx.from.id, activePersona.id, 'assistant', safety.inCharacterReply);
+        if (!safety.skipHistory) {
+          db.recordMessage(ctx.from.id, activePersona.id, 'user', text);
+          db.recordMessage(ctx.from.id, activePersona.id, 'assistant', safety.inCharacterReply);
+        }
         await ctx.reply(safety.inCharacterReply);
       } else {
         await ctx.reply(`⚠️ ${safety.reason}`);
