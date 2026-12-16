@@ -802,12 +802,12 @@ export class AiPersonaService {
 
     return this.pickNonRepeating(
       [
-        'wait fr? okay i need the backstory on that.',
-        'haha no way, that actually sounds hilarious.',
-        'fair enough, i can respect that.',
-        'wait what happened after that?',
-        'honestly i kinda get where u are coming from.',
-        'lowkey didn’t expect you to say that lol.',
+        'wait fr? lol',
+        'tell me more ngl',
+        'okayy i see you',
+        'haha fair enough',
+        'lowkey didn’t expect that lol',
+        'say less haha',
       ],
       history
     );
