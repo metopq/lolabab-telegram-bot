@@ -24,8 +24,8 @@ const GEMINI_LANGUAGE_NAMES: Record<string, string> = {
 
 const NEURAL_VOICES: Record<string, { girl: string[]; boy: string[] }> = {
   en: {
-    girl: ['en-US-AriaNeural', 'en-US-JennyNeural', 'en-GB-SoniaNeural'],
-    boy: ['en-US-GuyNeural', 'en-GB-RyanNeural', 'en-US-ChristopherNeural'],
+    girl: ['en-US-AvaMultilingualNeural', 'en-US-EmmaMultilingualNeural', 'en-GB-SoniaNeural'],
+    boy: ['en-US-BrianMultilingualNeural', 'en-US-GuyNeural', 'en-GB-RyanNeural'],
   },
   ru: {
     girl: ['ru-RU-SvetlanaNeural', 'ru-RU-DariyaNeural'],
@@ -167,12 +167,10 @@ export class NeuralTtsService {
     style: VoiceStyle
   ): Promise<Buffer> {
     const tts = new MsEdgeTTS();
-    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
 
-    const pitch =
-      style === 'sultry' ? '-3Hz' : style === 'playful' ? '+4Hz' : '+0Hz';
-    const rate =
-      style === 'sultry' ? '-6%' : style === 'playful' ? '+4%' : '-2%';
+    const pitch = '+0Hz';
+    const rate = style === 'playful' ? '+2%' : '+0%';
 
     const { audioStream } = tts.toStream(text, { pitch, rate });
     const chunks: Buffer[] = [];

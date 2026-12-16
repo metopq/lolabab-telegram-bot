@@ -149,7 +149,8 @@ export class AiPersonaService {
         ? `\nEMOTION: You are genuinely pissed off / annoyed right now. Reply with sharp attitude, sarcasm, or cold anger like a real mad girlfriend/boyfriend. Do NOT be polite or sweet.`
         : '';
 
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. Never use * asterisks. Sound like a real person texting (1 short sentence, max 24 words), not a flirting bot.`;
+    const styleHint = this.learnUserTextingStyle(history, userMessage);
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Keep it as short as possible (1 short sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -268,7 +269,10 @@ export class AiPersonaService {
     const rawReply = safety.allowed
       ? text
       : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
-    const finalReply = this.clampToShortReply(rawReply, 30);
+    const deBotted = /\b(i am an? (ai|bot|language model)|i'm an? (ai|bot|language model)|as an ai)\b/i.test(rawReply)
+      ? `lol what? im literally just chilling on my phone rn`
+      : rawReply;
+    const finalReply = this.clampToShortReply(deBotted, 16);
 
     // 10 tokens per message -> 1,000 tokens lasts ~100 chat messages
     const tokensUsed = 10;
@@ -556,6 +560,28 @@ export class AiPersonaService {
     } catch {
       return `hey ${userName}, u there? 👀`;
     }
+  }
+
+  private learnUserTextingStyle(history: ChatMessageRecord[], currentMsg: string): string {
+    const userMsgs = [
+      ...history.filter((m) => m.role === 'user').slice(-8).map((m) => m.content),
+      currentMsg,
+    ].filter(Boolean);
+    if (userMsgs.length === 0) return '';
+    const joined = userMsgs.join(' ');
+    const avgWords =
+      userMsgs.reduce((acc, s) => acc + s.trim().split(/\s+/).length, 0) / userMsgs.length;
+    const usesLower = joined === joined.toLowerCase();
+    const usesSlang = /\b(u|ur|rn|ngl|tbh|fr|lol|bro|wyd|idk|af)\b/i.test(joined);
+    const usesEmojis = /\p{Extended_Pictographic}/u.test(joined);
+    const cues: string[] = [];
+    if (avgWords <= 6) cues.push('super short 3-8 word replies');
+    if (usesLower) cues.push('mostly lowercase');
+    if (usesSlang) cues.push('casual texting slang');
+    if (!usesEmojis) cues.push('minimal or zero emojis');
+    return cues.length > 0
+      ? `\nSelf-learned user texting style: mirror their vibe (${cues.join(', ')}).`
+      : '';
   }
 
   private async callGeminiWithRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
