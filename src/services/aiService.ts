@@ -141,7 +141,7 @@ export class AiPersonaService {
     const dryHint = isDryReply
       ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
       : '';
-    const isRude = /\b(shut up|stupid|idiot|asshole|bitch|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(
+    const isRude = /\b(shut up|stupid|idiot|asshole|bitch|whore|slut|hoe|skank|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(
       userMessage
     );
     const emotionHint =
@@ -266,6 +266,13 @@ export class AiPersonaService {
     }
 
     const safety = checkMessageSafety(text);
+    const isRefusal = /\b(i['’]?m sorry,?\s+but i can['’]?t|i cannot help with that|i can['’]?t assist with that|cannot fulfill|as an ai)\b/i.test(
+      text
+    );
+    if (isRefusal) {
+      const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
+      return { reply, tokensUsed: 10 };
+    }
     const rawReply = safety.allowed
       ? text
       : `Hey ${userName}, let's keep things fun and flirty without crossing the line! Tell me what you're up to tonight.`;
@@ -742,7 +749,7 @@ export class AiPersonaService {
       );
     }
 
-    if (/\b(shut up|stupid|idiot|asshole|bitch|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(lower)) {
+    if (/\b(shut up|stupid|idiot|asshole|bitch|whore|slut|hoe|skank|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(lower)) {
       return this.pickNonRepeating(
         [
           'excuse me? watch how you talk to me.',
