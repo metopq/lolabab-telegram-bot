@@ -1008,7 +1008,7 @@ export function createTelegramBot(
           return;
         }
         const activePersona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
-        db.deductTokens(ctx.from.id, 10);
+        db.deductTokens(ctx.from.id, 40);
         if (!safety.skipHistory) {
           db.recordMessage(ctx.from.id, activePersona.id, 'user', text);
           db.recordMessage(ctx.from.id, activePersona.id, 'assistant', safety.inCharacterReply);

@@ -201,7 +201,7 @@ describe('AiPersonaService Helpers', () => {
     assert.ok(clamped.split(' ').length <= 12);
 
     const textRes = await ai.generateReply(PERSONAS[0], [], 'hey wyd', 'Bob');
-    assert.equal(textRes.tokensUsed, 10);
+    assert.equal(textRes.tokensUsed, 40);
     const voiceRes = await ai.generateReplyFromAudio(PERSONAS[0], [], '', 'audio/webm', 'Bob');
     assert.equal(voiceRes.tokensUsed, 50);
   });

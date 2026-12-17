@@ -154,7 +154,7 @@ export class AiPersonaService {
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: 10 };
+      return { reply, tokensUsed: 40 };
     }
 
     const cleanHistory = history.filter(
@@ -265,7 +265,7 @@ export class AiPersonaService {
         console.error('[AI] All providers failed, falling back to smart reply:', lastModelErr);
       }
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: 10 };
+      return { reply, tokensUsed: 40 };
     }
 
     const safety = checkMessageSafety(text);
@@ -274,7 +274,7 @@ export class AiPersonaService {
     );
     if (isRefusal) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
-      return { reply, tokensUsed: 10 };
+      return { reply, tokensUsed: 40 };
     }
     const rawReply = safety.allowed
       ? text
@@ -284,8 +284,8 @@ export class AiPersonaService {
       : rawReply;
     const finalReply = this.clampToShortReply(deBotted, 16);
 
-    // 10 tokens per message -> 1,000 tokens lasts ~100 chat messages
-    const tokensUsed = 10;
+    // 40 tokens per message
+    const tokensUsed = 40;
 
     return { reply: finalReply, tokensUsed };
   }

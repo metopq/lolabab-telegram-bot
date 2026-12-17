@@ -421,12 +421,12 @@ export function createApiServer(
     const safety = checkMessageSafety(message);
     if (!safety.allowed) {
       if (safety.inCharacterReply) {
-        const tokenBalance = db.deductTokens(user.telegram_id, 10);
+        const tokenBalance = db.deductTokens(user.telegram_id, 40);
         db.recordMessage(user.telegram_id, persona.id, 'user', message);
         db.recordMessage(user.telegram_id, persona.id, 'assistant', safety.inCharacterReply);
         res.json({
           reply: safety.inCharacterReply,
-          tokensUsed: 10,
+          tokensUsed: 40,
           tokenBalance,
           bondPoints: db.getBondPoints(user.telegram_id, persona.id),
         });
