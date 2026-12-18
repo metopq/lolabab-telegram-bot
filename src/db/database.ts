@@ -584,9 +584,11 @@ export class AppDatabase {
     firstIdleMs = 5 * 60 * 1000,
     dailyIdleMs = 24 * 60 * 60 * 1000,
     nowMs = Date.now(),
-    maxNudges = 7
+    maxNudges = 7,
+    fewHoursIdleMs = 3 * 60 * 60 * 1000
   ): UserRecord[] {
     const firstCutoff = nowMs - firstIdleMs;
+    const fewHoursCutoff = nowMs - fewHoursIdleMs;
     const dailyCutoff = nowMs - dailyIdleMs;
     return this.db
       .prepare(
@@ -599,17 +601,20 @@ export class AppDatabase {
            AND (
              (proactive_sent_at < last_user_message_at AND last_user_message_at <= ?)
              OR
-             (proactive_sent_at >= last_user_message_at AND proactive_sent_at <= ?)
+             (proactive_sent_at >= last_user_message_at AND proactive_count = 1 AND proactive_sent_at <= ?)
+             OR
+             (proactive_sent_at >= last_user_message_at AND proactive_count >= 2 AND proactive_sent_at <= ?)
            )
          LIMIT 25`
       )
-      .all(maxNudges, firstCutoff, dailyCutoff) as unknown as UserRecord[];
+      .all(maxNudges, firstCutoff, fewHoursCutoff, dailyCutoff) as unknown as UserRecord[];
   }
 
   markProactiveSent(telegramId: number, nowMs = Date.now()): void {
     this.db
       .prepare('UPDATE users SET proactive_sent_at = ?, proactive_count = proactive_count + 1 WHERE telegram_id = ?')
       .run(nowMs, telegramId);
+    this.syncUserRow(telegramId);
   }
 
   toggleProactive(telegramId: number): boolean {
@@ -618,6 +623,7 @@ export class AppDatabase {
     this.db
       .prepare('UPDATE users SET proactive_enabled = ? WHERE telegram_id = ?')
       .run(next, telegramId);
+    this.syncUserRow(telegramId);
     return Boolean(next);
   }
 

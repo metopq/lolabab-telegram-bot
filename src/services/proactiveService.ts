@@ -34,8 +34,8 @@ export class ProactiveCheckInService {
     for (const user of dueUsers) {
       try {
         const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
-        const history = this.db.getRecentMessages(user.telegram_id, persona.id, 6);
-        const memories = this.db.getMemories(user.telegram_id, persona.id).map((m) => m.fact);
+        const history = this.db.getRecentMessages(user.telegram_id, persona.id, 10);
+        const memories = this.db.getAllUserMemories(user.telegram_id, 25).map((m) => m.fact);
 
         const text = await this.ai.generateProactiveCheckIn(
           persona,

@@ -67,6 +67,14 @@ async function main(): Promise<void> {
   });
 }
 
+process.on('unhandledRejection', (err) => {
+  console.error('[Process] Unhandled rejection (kept alive):', err);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Uncaught exception (kept alive):', err);
+});
+
 main().catch((err) => {
   console.error('Fatal startup error:', err);
   process.exit(1);

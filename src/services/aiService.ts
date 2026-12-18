@@ -534,47 +534,59 @@ export class AiPersonaService {
     language = 'en',
     nudgeNumber = 1
   ): Promise<string> {
-    if (!this.client) {
-      return nudgeNumber === 1
-        ? `hey ${userName}, u there? 👀`
-        : `hey ${userName}, hope ur day's going good 💛`;
-    }
-
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
-    const memText = memories.length ? `Saved facts: ${memories.join('; ')}.` : '';
+    const memText = memories.length ? `Saved memories about ${userName}: ${memories.join('; ')}.` : '';
     const recent = history
-      .slice(-4)
+      .slice(-6)
       .map((m) => `${m.role}: ${m.content}`)
       .join('\n');
     const timingContext =
       nudgeNumber === 1
         ? `${userName} hasn't replied in 5 minutes.`
-        : `It's been a day since you last texted ${userName}.`;
+        : nudgeNumber === 2
+          ? `It's been a few hours since you last texted ${userName}.`
+          : `It's been a day since you last talked to ${userName}.`;
 
-    try {
-      const response = await this.client.models.generateContent({
-        model: this.model,
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `${timingContext} Send a VERY SHORT, natural, human text in ${langName} (MAX 4–9 words, like "hey u there? 👀" or "how's ur day going? 💛").\n${memText}\nRecent chat:\n${recent}`,
+    const promptText = `${timingContext} Send ONE short, natural human follow-up text in ${langName} (4-11 words). Naturally reference a saved memory or what you were just talking about if relevant—never sound like a bot.\n${memText}\nRecent chat:\n${recent}`;
+    const sysInstr = `${persona.systemPrompt}\nReply ONLY in ${langName}. Never say you are a bot or AI. STRICT MAX 11 WORDS.`;
+
+    if (this.isLiveAiEnabled) {
+      const geminiClients = [this.client, this.secondaryGeminiClient].filter(
+        (c): c is GoogleGenAI => c !== null
+      );
+      for (const gClient of geminiClients) {
+        try {
+          const response = await Promise.race([
+            gClient.models.generateContent({
+              model: this.model,
+              contents: [{ role: 'user', parts: [{ text: promptText }] }],
+              config: {
+                systemInstruction: sysInstr,
+                temperature: 0.9,
+                maxOutputTokens: 60,
               },
-            ],
-          },
-        ],
-        config: {
-          systemInstruction: `${persona.systemPrompt}\nReply ONLY in ${langName}. STRICT MAX 9 WORDS.`,
-          temperature: 0.9,
-          maxOutputTokens: 35,
-        },
-      });
-      const raw = response.text?.trim() || `hey ${userName}, u there? 👀`;
-      return this.clampToShortReply(raw, 10);
-    } catch {
-      return `hey ${userName}, u there? 👀`;
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Proactive Gemini timeout')), 3500)
+            ),
+          ]);
+          const raw = response.text?.trim();
+          if (raw) return this.clampToShortReply(raw, 12);
+        } catch {}
+      }
+
+      for (const provider of this.compatProviders) {
+        try {
+          const raw = await this.callOpenAiCompatibleProvider(provider, sysInstr, [], promptText);
+          if (raw) return this.clampToShortReply(raw, 12);
+        } catch {}
+      }
     }
+
+    const fallbacks = memories.length
+      ? [`hey, random thought about earlier lol u free?`, `wait u still alive or busy?`]
+      : [`hey u disappeared lol everything good?`, `wyd rn?`];
+    return fallbacks[nudgeNumber % fallbacks.length];
   }
 
   private learnUserTextingStyle(history: ChatMessageRecord[], currentMsg: string): string {
