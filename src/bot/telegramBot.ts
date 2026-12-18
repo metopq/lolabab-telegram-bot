@@ -1258,7 +1258,8 @@ export function createTelegramBot(
             user.language || 'en',
             memories,
             bondPoints,
-            user.persona_mood || 'playful'
+            user.persona_mood || 'playful',
+            false
           );
           replyText = visionRes.reply;
         } catch (visionErr) {

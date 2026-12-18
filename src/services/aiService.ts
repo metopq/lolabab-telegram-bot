@@ -499,7 +499,8 @@ export class AiPersonaService {
     language = 'en',
     memories: string[] = [],
     bondPoints = 0,
-    mood = 'playful'
+    mood = 'playful',
+    allowFallbackText = true
   ): Promise<AiReplyResult> {
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
     const memBlock = memories.length ? `\nKnown about ${userName}: ${memories.slice(0, 8).join('; ')}.` : '';
@@ -511,7 +512,7 @@ export class AiPersonaService {
     const geminiClients = [this.client, this.secondaryGeminiClient].filter(
       (c): c is GoogleGenAI => c !== null
     );
-    const visionModels = Array.from(new Set(['gemini-3.5-flash', this.model]));
+    const visionModels = Array.from(new Set(['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash', this.model]));
 
     for (const gClient of geminiClients) {
       for (const modelName of visionModels) {
@@ -560,38 +561,44 @@ export class AiPersonaService {
       }
     }
 
-    // Failover: OpenRouter vision if configured
+    // Failover: OpenRouter free vision models if configured
     const openRouter = this.compatProviders.find((p) => p.name === 'OpenRouter');
     if (openRouter) {
-      try {
-        const res = await fetch(openRouter.url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${openRouter.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: 'google/gemma-4-26b-a4b-it:free',
-            messages: [
-              { role: 'system', content: sysInstr },
-              {
-                role: 'user',
-                content: [
-                  { type: 'text', text: userPrompt },
-                  { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
-                ],
-              },
-            ],
-            max_tokens: 200,
-          }),
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-          const raw = data.choices?.[0]?.message?.content?.trim();
-          if (raw) return { reply: this.clampToShortReply(raw, 16), tokensUsed: 50 };
-        }
-      } catch {}
+      for (const orModel of ['google/gemma-4-26b-a4b-it:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free']) {
+        try {
+          const res = await fetch(openRouter.url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${openRouter.apiKey}`,
+            },
+            body: JSON.stringify({
+              model: orModel,
+              messages: [
+                { role: 'system', content: sysInstr },
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: userPrompt },
+                    { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+                  ],
+                },
+              ],
+              max_tokens: 200,
+            }),
+            signal: AbortSignal.timeout(7000),
+          });
+          if (res.ok) {
+            const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+            const raw = data.choices?.[0]?.message?.content?.trim();
+            if (raw) return { reply: this.clampToShortReply(raw, 16), tokensUsed: 50 };
+          }
+        } catch {}
+      }
+    }
+
+    if (!allowFallbackText) {
+      return { reply: '', tokensUsed: 0 };
     }
 
     return {
