@@ -488,6 +488,117 @@ export class AiPersonaService {
     }
   }
 
+  async generateReplyFromImage(
+    persona: Persona,
+    history: ChatMessageRecord[],
+    imageBase64: string,
+    mimeType: string,
+    caption: string,
+    userName: string,
+    language = 'en',
+    memories: string[] = [],
+    bondPoints = 0,
+    mood = 'playful'
+  ): Promise<AiReplyResult> {
+    const langName = SUPPORTED_LANGUAGES[language] || 'English';
+    const memBlock = memories.length ? `\nKnown about ${userName}: ${memories.slice(0, 8).join('; ')}.` : '';
+    const sysInstr = `${persona.systemPrompt}\nUser: ${userName}. Mood: ${mood}. Bond: ${bondPoints}.${memBlock}\nCRITICAL: Reply ONLY in ${langName}. Never say you are a bot/AI. React to the photo like a real person texting with humor and personality (1 short sentence, max 16 words).`;
+    const userPrompt = caption.trim()
+      ? `The user sent this photo with caption: "${caption.trim()}". React naturally to what you see.`
+      : `The user sent this photo. React naturally and playfully to what you see in it.`;
+
+    const geminiClients = [this.client, this.secondaryGeminiClient].filter(
+      (c): c is GoogleGenAI => c !== null
+    );
+    const visionModels = Array.from(new Set(['gemini-3.5-flash', this.model]));
+
+    for (const gClient of geminiClients) {
+      for (const modelName of visionModels) {
+        try {
+          const isLite = modelName.includes('lite');
+          const response = await Promise.race([
+            gClient.models.generateContent({
+              model: modelName,
+              contents: [
+                ...history.slice(-6).map((msg) => ({
+                  role: msg.role === 'assistant' ? 'model' : 'user',
+                  parts: [{ text: msg.content }],
+                })),
+                {
+                  role: 'user',
+                  parts: [
+                    { inlineData: { data: imageBase64, mimeType } },
+                    { text: userPrompt },
+                  ],
+                },
+              ],
+              config: {
+                systemInstruction: sysInstr,
+                temperature: 0.9,
+                maxOutputTokens: 160,
+                ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+              },
+            }),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`${modelName} vision timeout`)), 5500)
+            ),
+          ]);
+          const parts = response.candidates?.[0]?.content?.parts ?? [];
+          const nonThought = parts
+            .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join(' ')
+            .trim();
+          const raw = nonThought || response.text?.trim();
+          if (raw) {
+            return { reply: this.clampToShortReply(raw, 16), tokensUsed: 50 };
+          }
+        } catch (err) {
+          console.warn(`[AI] Vision ${modelName} failed:`, err);
+        }
+      }
+    }
+
+    // Failover: OpenRouter vision if configured
+    const openRouter = this.compatProviders.find((p) => p.name === 'OpenRouter');
+    if (openRouter) {
+      try {
+        const res = await fetch(openRouter.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${openRouter.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'google/gemma-4-26b-a4b-it:free',
+            messages: [
+              { role: 'system', content: sysInstr },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: userPrompt },
+                  { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+                ],
+              },
+            ],
+            max_tokens: 200,
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          const raw = data.choices?.[0]?.message?.content?.trim();
+          if (raw) return { reply: this.clampToShortReply(raw, 16), tokensUsed: 50 };
+        }
+      } catch {}
+    }
+
+    return {
+      reply: 'wait hold on, send that pic one more time? it didn’t load right for me lol',
+      tokensUsed: 50,
+    };
+  }
+
   async generateElenaSongLyrics(
     userName: string,
     language = 'en',

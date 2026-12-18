@@ -1145,5 +1145,111 @@ export function createTelegramBot(
     }
   });
 
+  bot.on('message:photo', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.isUserVip(ctx.from.id)) {
+      const vipPlan = getPlanById('vip_monthly')!;
+      const kb = new InlineKeyboard().text(
+        `🔥 Unlock Pro Vision — ⭐ ${vipPlan.stars} ($5, was $10)`,
+        `buy_plan:${vipPlan.id}`
+      );
+      await ctx.reply(
+        `🔒 *Photo Vision is a Pro / VIP feature!*\n\nUpgrade to *VIP Monthly ($5/mo — 50% OFF)* so I can see and react to your photos, plus Live Voice and all 4 VIP personas.`,
+        { parse_mode: 'Markdown', reply_markup: kb }
+      );
+      return;
+    }
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 You are out of AI tokens! Tap /plans to top up.');
+      return;
+    }
+
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    await ctx.replyWithChatAction('typing');
+
+    try {
+      const photos = ctx.message.photo;
+      const bestPhoto = photos[photos.length - 1];
+      const file = await ctx.api.getFile(bestPhoto.file_id);
+      const fileUrl = `https://api.telegram.org/file/bot${config.token}/${file.file_path}`;
+      const imgRes = await fetch(fileUrl);
+      const arrayBuf = await imgRes.arrayBuffer();
+      const imageBase64 = Buffer.from(arrayBuf).toString('base64');
+      const mimeType = file.file_path?.endsWith('.png') ? 'image/png' : 'image/jpeg';
+
+      const memories = db.getAllUserMemories(ctx.from.id, 30).map((m) => m.fact);
+      const bondPoints = db.incrementBond(ctx.from.id, persona.id, 8);
+      const history = db.getRecentMessages(ctx.from.id, persona.id, 14);
+      const caption = ctx.message.caption || '';
+
+      const { reply, tokensUsed } = await ai.generateReplyFromImage(
+        persona,
+        history,
+        imageBase64,
+        mimeType,
+        caption,
+        ctx.from.first_name,
+        user.language || 'en',
+        memories,
+        bondPoints,
+        user.persona_mood || 'playful'
+      );
+
+      db.deductTokens(ctx.from.id, tokensUsed);
+      db.recordMessage(ctx.from.id, persona.id, 'user', caption ? `📷 ${caption}` : '📷 [Photo]');
+      db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
+
+      await ctx.reply(reply);
+    } catch (err) {
+      console.error('[Bot] Photo error:', err);
+      await ctx.reply('wait that pic took forever to load lol send it again?').catch(() => {});
+    }
+  });
+
+  bot.on('message:sticker', async (ctx) => {
+    if (!ctx.from) return;
+    const user = db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!db.hasTokenBalance(ctx.from.id)) {
+      await ctx.reply('🪙 You are out of AI tokens! Tap /plans to top up.');
+      return;
+    }
+
+    const persona = getPersonaById(user.active_persona_id) ?? PERSONAS[0];
+    const emoji = ctx.message.sticker.emoji || '😄';
+    const setName = ctx.message.sticker.set_name || 'sticker';
+
+    await ctx.replyWithChatAction('typing');
+    // React with a matching emoji on the sticker when Telegram allows it
+    void ctx.react(emoji as Parameters<typeof ctx.react>[0]).catch(() => {});
+
+    try {
+      const memories = db.getAllUserMemories(ctx.from.id, 30).map((m) => m.fact);
+      const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
+      const history = db.getRecentMessages(ctx.from.id, persona.id, 20);
+      const stickerPrompt = `[User sent a Telegram sticker: ${emoji} (pack: "${setName}"). React with genuine humor, teasing, or playful banter like a real person!]`;
+
+      const { reply, tokensUsed } = await ai.generateReply(
+        persona,
+        history,
+        stickerPrompt,
+        ctx.from.first_name,
+        user.language || 'en',
+        memories,
+        bondPoints,
+        user.persona_mood || 'playful'
+      );
+
+      db.deductTokens(ctx.from.id, tokensUsed);
+      db.recordMessage(ctx.from.id, persona.id, 'user', `[Sticker ${emoji}]`);
+      db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
+
+      await ctx.reply(reply);
+    } catch (err) {
+      console.error('[Bot] Sticker error:', err);
+      await ctx.reply(`lmao okay ${emoji}`).catch(() => {});
+    }
+  });
+
   return bot;
 }
