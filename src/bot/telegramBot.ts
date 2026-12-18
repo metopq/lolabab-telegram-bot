@@ -1048,9 +1048,9 @@ export function createTelegramBot(
         });
       }
 
-      // Natural 2-4.5s human typing delay during longer engaged chats (safe under webhook timeout)
-      if (history.length >= 6 && Math.random() < 0.3) {
-        const delayMs = 2000 + Math.floor(Math.random() * 2500);
+      // Brief 0.8-1.5s typing feel without risking webhook timeout
+      if (history.length >= 6 && Math.random() < 0.25) {
+        const delayMs = 800 + Math.floor(Math.random() * 700);
         await new Promise((r) => setTimeout(r, delayMs));
         await ctx.replyWithChatAction('typing').catch(() => {});
       }

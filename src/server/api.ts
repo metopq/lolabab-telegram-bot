@@ -44,7 +44,13 @@ export function createApiServer(
   });
 
   if (config.bot) {
-    app.post('/telegram/webhook', webhookCallback(config.bot, 'express'));
+    app.post(
+      '/telegram/webhook',
+      webhookCallback(config.bot, 'express', {
+        timeoutMilliseconds: 25_000,
+        onTimeout: 'return',
+      })
+    );
   }
 
   app.get('/api/personas', (_req, res) => {
