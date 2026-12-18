@@ -151,7 +151,7 @@ export class AiPersonaService {
         : '';
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Have strong attitude and high standards—argue playfully when you disagree. You may split into 2-3 short separate texts using || when you have an afterthought (max 12 words per bubble).`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -288,13 +288,12 @@ export class AiPersonaService {
     const deBotted = /\b(i am an? (ai|bot|language model)|i'm an? (ai|bot|language model)|as an ai)\b/i.test(rawReply)
       ? `lol what? im literally just chilling on my phone rn`
       : rawReply;
-    const bubbles = this.splitIntoHumanBubbles(deBotted);
-    const finalReply = bubbles.join(' ');
+    const finalReply = this.clampToShortReply(deBotted, 16);
 
     // 40 tokens per message
     const tokensUsed = 40;
 
-    return { reply: finalReply, bubbles, tokensUsed };
+    return { reply: finalReply, tokensUsed };
   }
 
   private async callOpenAiCompatibleProvider(
