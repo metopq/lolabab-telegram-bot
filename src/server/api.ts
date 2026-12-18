@@ -8,6 +8,7 @@ import { AiPersonaService, SUPPORTED_LANGUAGES } from '../services/aiService.js'
 import { NeuralTtsService, type VoiceStyle } from '../services/ttsService.js';
 import { VideoDanceService } from '../services/videoService.js';
 import { checkMessageSafety, isAtLeast18 } from '../utils/safety.js';
+import { extractLearnableUserPhrase } from '../services/redditTrainer.js';
 import { verifyTelegramInitData } from '../utils/telegramAuth.js';
 
 export interface ApiConfig {
@@ -465,6 +466,12 @@ export function createApiServer(
         }
       });
     }
+    const learnedPhrase = extractLearnableUserPhrase(message);
+    if (learnedPhrase) {
+      db.addLearnedPhrase(learnedPhrase, 'user');
+    }
+    const learnedPhrases = db.getRandomLearnedPhrases(4);
+
     const isVoice = Boolean(req.body?.isVoice);
     const { reply, bubbles, tokensUsed } = await ai.generateReply(
       persona,
@@ -475,7 +482,8 @@ export function createApiServer(
       memories,
       bondPoints,
       user.persona_mood || 'playful',
-      isVoice
+      isVoice,
+      learnedPhrases
     );
 
     const actualTokensUsed = isVoice ? 50 : tokensUsed;

@@ -8,6 +8,7 @@ import { AiPersonaService, SUPPORTED_LANGUAGES } from '../services/aiService.js'
 import { NeuralTtsService } from '../services/ttsService.js';
 import { VideoDanceService } from '../services/videoService.js';
 import { checkMessageSafety, isAtLeast18 } from '../utils/safety.js';
+import { extractLearnableUserPhrase } from '../services/redditTrainer.js';
 
 export interface BotConfig {
   token: string;
@@ -1055,6 +1056,12 @@ export function createTelegramBot(
         await ctx.replyWithChatAction('typing').catch(() => {});
       }
 
+      const learnedPhrase = extractLearnableUserPhrase(text);
+      if (learnedPhrase) {
+        db.addLearnedPhrase(learnedPhrase, 'user');
+      }
+      const learnedPhrases = db.getRandomLearnedPhrases(4);
+
       const { reply, bubbles, tokensUsed } = await ai.generateReply(
         persona,
         history,
@@ -1063,7 +1070,9 @@ export function createTelegramBot(
         user.language || 'en',
         memories,
         bondPoints,
-        user.persona_mood || 'playful'
+        user.persona_mood || 'playful',
+        false,
+        learnedPhrases
       );
 
       db.deductTokens(ctx.from.id, tokensUsed);
