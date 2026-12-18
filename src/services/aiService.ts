@@ -150,7 +150,7 @@ export class AiPersonaService {
         : '';
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Have strong attitude and high standards—make them impress you instead of using cheap flirty words. Keep it short (1 sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -871,10 +871,10 @@ export class AiPersonaService {
     if (/\b(love|llove|miss|cute|pretty|hot|sexy|sex|kiss|bed|horny|naughty)\b/.test(lower)) {
       return this.pickNonRepeating(
         [
-          'oh someone is feeling bold tonight lol',
-          'haha slow down, you always this direct?',
-          'lol i like the confidence though, keep talking',
-          'damn okay, straight to the point huh 😉',
+          'no lol why would i? impress me first',
+          'slow down, you haven’t earned that yet',
+          'bold of u to assume that tbh',
+          'haha keep trying, maybe one day you’ll impress me',
         ],
         history
       );
