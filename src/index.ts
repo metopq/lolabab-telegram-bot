@@ -4,6 +4,7 @@ import { AiPersonaService } from './services/aiService.js';
 import { createTelegramBot } from './bot/telegramBot.js';
 import { createApiServer } from './server/api.js';
 import { ProactiveCheckInService } from './services/proactiveService.js';
+import { RedditStyleTrainer } from './services/redditTrainer.js';
 
 async function main(): Promise<void> {
   const port = Number(process.env.PORT ?? 3000);
@@ -42,6 +43,8 @@ async function main(): Promise<void> {
       }
       const proactive = new ProactiveCheckInService(botInstance, db, ai);
       proactive.start();
+      const trainer = new RedditStyleTrainer(db, ai);
+      trainer.start();
     } catch (err) {
       console.error('[Bot] Failed to connect with TELEGRAM_BOT_TOKEN:', err);
     }

@@ -120,7 +120,8 @@ export class AiPersonaService {
     memories: string[] = [],
     bondPoints = 0,
     mood = 'playful',
-    preferFastGroq = false
+    preferFastGroq = false,
+    learnedPhrases: string[] = []
   ): Promise<AiReplyResult> {
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
     const bondStage =
@@ -151,7 +152,10 @@ export class AiPersonaService {
         : '';
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
+    const learnedHint = learnedPhrases.length
+      ? `\nFresh Reddit/human texting vibes (for tone inspiration only, never copy verbatim): ${learnedPhrases.join(' | ')}`
+      : '';
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${learnedHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -706,6 +710,18 @@ export class AiPersonaService {
       ? [`hey, random thought about earlier lol u free?`, `wait u still alive or busy?`]
       : [`hey u disappeared lol everything good?`, `wyd rn?`];
     return fallbacks[nudgeNumber % fallbacks.length];
+  }
+
+  async synthesizeRedditStylePhrases(existingSample: string): Promise<string[]> {
+    const prompt = `Generate 5 short, natural, witty Reddit-style texting comebacks or reactions (like r/CasualConversation or r/texts, 4-10 words each, lowercase, no asterisks, no em-dashes, no NSFW). Avoid repeating: ${existingSample}. Return ONLY 5 lines, one per line.`;
+    const groq = this.compatProviders.find((p) => p.name === 'Groq');
+    if (groq) {
+      try {
+        const raw = await this.callOpenAiCompatibleProvider(groq, 'Return 5 short texting phrases, one per line.', [], prompt);
+        return raw.split('\n').map((s) => s.replace(/^[-*\d.)\s]+/, '').trim()).filter((s) => s.length >= 6 && s.length <= 80).slice(0, 5);
+      } catch {}
+    }
+    return [];
   }
 
   private learnUserTextingStyle(history: ChatMessageRecord[], currentMsg: string): string {

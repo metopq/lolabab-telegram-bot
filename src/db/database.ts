@@ -140,6 +140,13 @@ export class AppDatabase {
         added_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
 
+      CREATE TABLE IF NOT EXISTS learned_phrases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        phrase TEXT UNIQUE NOT NULL,
+        source TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
       CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         telegram_id INTEGER NOT NULL,
@@ -807,6 +814,27 @@ export class AppDatabase {
     const pts = this.getBondPoints(telegramId, personaId);
     this.pgSync?.syncBond(telegramId, personaId, pts);
     return pts;
+  }
+
+  addLearnedPhrase(phrase: string, source = 'user'): void {
+    const clean = phrase.trim().slice(0, 120);
+    if (!clean) return;
+    this.db
+      .prepare('INSERT OR IGNORE INTO learned_phrases (phrase, source) VALUES (?, ?)')
+      .run(clean, source);
+    this.db
+      .prepare(
+        'DELETE FROM learned_phrases WHERE id NOT IN (SELECT id FROM learned_phrases ORDER BY id DESC LIMIT 80)'
+      )
+      .run();
+    this.pgSync?.syncLearnedPhrase(clean, source);
+  }
+
+  getRandomLearnedPhrases(limit = 4): string[] {
+    const rows = this.db
+      .prepare('SELECT phrase FROM learned_phrases ORDER BY RANDOM() LIMIT ?')
+      .all(limit) as Array<{ phrase: string }>;
+    return rows.map((r) => r.phrase);
   }
 
   getBondPoints(telegramId: number, personaId: string): number {

@@ -106,6 +106,13 @@ export class PgSync {
         username TEXT PRIMARY KEY,
         added_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS learned_phrases (
+        id SERIAL PRIMARY KEY,
+        phrase TEXT UNIQUE NOT NULL,
+        source TEXT NOT NULL DEFAULT 'user',
+        created_at TEXT NOT NULL
+      );
     `);
 
     const usersRes = await this.pool.query('SELECT * FROM users');
@@ -201,6 +208,16 @@ export class PgSync {
     );
     for (const a of adminRes.rows) {
       insertAdmin.run(a.username, a.added_at);
+    }
+
+    const phraseRes = await this.pool.query(
+      'SELECT * FROM learned_phrases ORDER BY id DESC LIMIT 80'
+    );
+    const insertPhrase = sqlite.prepare(
+      'INSERT OR IGNORE INTO learned_phrases (phrase, source, created_at) VALUES (?, ?, ?)'
+    );
+    for (const lp of phraseRes.rows) {
+      insertPhrase.run(lp.phrase, lp.source, lp.created_at);
     }
 
     console.log(`[PG] Hydrated ${usersRes.rows.length} users from Neon Postgres.`);
@@ -356,6 +373,15 @@ export class PgSync {
   syncAdminRemove(username: string): void {
     this.enqueue(async () => {
       await this.pool.query('DELETE FROM admins WHERE username = $1', [username]);
+    });
+  }
+
+  syncLearnedPhrase(phrase: string, source: string): void {
+    this.enqueue(async () => {
+      await this.pool.query(
+        'INSERT INTO learned_phrases (phrase, source, created_at) VALUES ($1, $2, $3) ON CONFLICT (phrase) DO NOTHING',
+        [phrase, source, new Date().toISOString()]
+      );
     });
   }
 }
