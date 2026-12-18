@@ -827,7 +827,7 @@ export function createTelegramBot(
 
     const s = db.getAdminStats();
     await ctx.reply(
-      `👑 *Admin Dashboard (@lolababbot)*\n\n• Admins: *${adminListText}*\n• Total Users: *${s.totalUsers}*\n• Active Today: *${s.activeToday}*\n• Total Messages: *${s.totalMessages}*\n• Paid Orders: *${s.totalPayments}*\n• Total Stars Earned: *⭐ ${s.totalStarsEarned}*\n\n🛠️ *Admin Commands:*\n/addtokens @user 5000\n/unlockpro @user 30\n/addadmin @user\n/removeadmin @user\n\n💰 *Where Payments Go:*\nTelegram Stars go directly to *@lolababbot*'s Telegram Balance (tap bot profile → Balance / Fragment.com).`,
+      `👑 *Admin Dashboard (@lolababbot)*\n\n• Admins: *${adminListText}*\n• Total Users: *${s.totalUsers}*\n• Active Today: *${s.activeToday}*\n• Total Messages: *${s.totalMessages}*\n• Paid Orders: *${s.totalPayments}*\n• Total Stars Earned: *⭐ ${s.totalStarsEarned}*\n• Self-Trained Phrases: *${db.getLearnedPhraseCount()}* (Render auto-trains every 6h)\n\n🛠️ *Admin Commands:*\n/addtokens @user 5000\n/unlockpro @user 30\n/addadmin @user\n/removeadmin @user\n\n💰 *Where Payments Go:*\nTelegram Stars go directly to *@lolababbot*'s Telegram Balance (tap bot profile → Balance / Fragment.com).`,
       { parse_mode: 'Markdown' }
     );
   });

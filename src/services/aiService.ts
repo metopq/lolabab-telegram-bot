@@ -150,10 +150,14 @@ export class AiPersonaService {
     const dryHint = isDryReply
       ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
       : '';
+    const elenaTemperHint =
+      persona.id === 'elena'
+        ? `\nPERSONALITY: You are extremely stubborn, proud, and quick to snap or get angry if someone annoys or disrespects you.`
+        : '';
     const emotionHint =
       mood === 'angry' || isRude
         ? `\nEMOTION: You are genuinely pissed off / annoyed right now. Reply with sharp attitude, sarcasm, or cold anger like a real mad girlfriend/boyfriend. Do NOT be polite or sweet.`
-        : '';
+        : elenaTemperHint;
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
     const learnedHint = learnedPhrases.length

@@ -846,6 +846,13 @@ export class AppDatabase {
     return rows.map((r) => r.phrase);
   }
 
+  getLearnedPhraseCount(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) as count FROM learned_phrases')
+      .get() as { count: number };
+    return row.count;
+  }
+
   getBondPoints(telegramId: number, personaId: string): number {
     const row = this.db
       .prepare('SELECT points FROM bonds WHERE telegram_id = ? AND persona_id = ?')

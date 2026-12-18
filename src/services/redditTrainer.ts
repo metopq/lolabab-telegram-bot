@@ -93,14 +93,14 @@ export class RedditStyleTrainer {
   start(): void {
     this.seedDefaults();
     if (this.timer) return;
-    // Run daily self-training from real Reddit conversations (plus once shortly after boot)
+    // Run daily self-training from real Reddit conversations (plus once 15s after Render boot)
     setTimeout(() => {
       void this.refreshFromAi();
     }, 15_000).unref();
     this.timer = setInterval(() => {
       void this.refreshFromAi();
     }, 24 * 60 * 60 * 1000);
-    console.log('[SelfTrain] Daily Reddit girl/boy self-learning trainer started.');
+    console.log('[SelfTrain] Daily Reddit girl/boy self-learning trainer started on server.');
   }
 
   stop(): void {
