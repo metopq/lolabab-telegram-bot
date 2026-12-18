@@ -1060,7 +1060,7 @@ export function createTelegramBot(
       if (learnedPhrase) {
         db.addLearnedPhrase(learnedPhrase, 'user');
       }
-      const learnedPhrases = db.getRandomLearnedPhrases(4);
+      const learnedPhrases = db.getRandomLearnedPhrases(4, persona.gender);
 
       const { reply, bubbles, tokensUsed } = await ai.generateReply(
         persona,

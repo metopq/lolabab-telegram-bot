@@ -470,7 +470,7 @@ export function createApiServer(
     if (learnedPhrase) {
       db.addLearnedPhrase(learnedPhrase, 'user');
     }
-    const learnedPhrases = db.getRandomLearnedPhrases(4);
+    const learnedPhrases = db.getRandomLearnedPhrases(4, persona.gender);
 
     const isVoice = Boolean(req.body?.isVoice);
     const { reply, bubbles, tokensUsed } = await ai.generateReply(

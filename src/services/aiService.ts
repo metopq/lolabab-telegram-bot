@@ -719,13 +719,28 @@ export class AiPersonaService {
     return fallbacks[nudgeNumber % fallbacks.length];
   }
 
-  async synthesizeRedditStylePhrases(existingSample: string): Promise<string[]> {
-    const prompt = `Generate 5 short, natural, witty Reddit-style texting comebacks or reactions (like r/CasualConversation or r/texts, 4-10 words each, lowercase, no asterisks, no em-dashes, no NSFW). Avoid repeating: ${existingSample}. Return ONLY 5 lines, one per line.`;
+  async synthesizeRedditStylePhrases(
+    existingSample: string,
+    gender: 'girl' | 'boy' = 'girl',
+    redditSamples: string[] = []
+  ): Promise<string[]> {
+    const vibeDesc =
+      gender === 'girl'
+        ? 'a witty, expressive, stubborn young woman texting on Telegram (playful pushback, confident banter, never folding easily)'
+        : 'a sharp, confident, stubborn guy texting on Telegram (dry humor, playful teasing, holding his ground)';
+    const sampleBlock = redditSamples.length
+      ? `\nReal Reddit comments to draw natural cadence from:\n${redditSamples.slice(0, 8).map((s) => `- ${s}`).join('\n')}`
+      : '';
+    const prompt =
+      `Generate 5 short, natural, stubborn & witty texting comebacks or reactions for ${vibeDesc} ` +
+      `(4-12 words each, lowercase, no asterisks, no em-dashes, no NSFW). ` +
+      `Avoid repeating: ${existingSample}.${sampleBlock}\nReturn ONLY 5 lines, one per line.`;
+
     const groq = this.compatProviders.find((p) => p.name === 'Groq');
     if (groq) {
       try {
         const raw = await this.callOpenAiCompatibleProvider(groq, 'Return 5 short texting phrases, one per line.', [], prompt);
-        return raw.split('\n').map((s) => s.replace(/^[-*\d.)\s]+/, '').trim()).filter((s) => s.length >= 6 && s.length <= 80).slice(0, 5);
+        return raw.split('\n').map((s) => s.replace(/^[-*\d.)\s]+/, '').trim()).filter((s) => s.length >= 6 && s.length <= 95).slice(0, 5);
       } catch {}
     }
     return [];

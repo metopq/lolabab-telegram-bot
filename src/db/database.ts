@@ -824,13 +824,22 @@ export class AppDatabase {
       .run(clean, source);
     this.db
       .prepare(
-        'DELETE FROM learned_phrases WHERE id NOT IN (SELECT id FROM learned_phrases ORDER BY id DESC LIMIT 80)'
+        'DELETE FROM learned_phrases WHERE id NOT IN (SELECT id FROM learned_phrases ORDER BY id DESC LIMIT 200)'
       )
       .run();
     this.pgSync?.syncLearnedPhrase(clean, source);
   }
 
-  getRandomLearnedPhrases(limit = 4): string[] {
+  getRandomLearnedPhrases(limit = 4, gender?: 'girl' | 'boy'): string[] {
+    if (gender === 'girl' || gender === 'boy') {
+      const tag = `reddit:${gender}`;
+      const rows = this.db
+        .prepare(
+          'SELECT phrase FROM learned_phrases WHERE source IN (?, ?, ?) ORDER BY RANDOM() LIMIT ?'
+        )
+        .all(tag, 'reddit', 'user', limit) as Array<{ phrase: string }>;
+      return rows.map((r) => r.phrase);
+    }
     const rows = this.db
       .prepare('SELECT phrase FROM learned_phrases ORDER BY RANDOM() LIMIT ?')
       .all(limit) as Array<{ phrase: string }>;
