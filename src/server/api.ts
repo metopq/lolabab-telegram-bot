@@ -466,7 +466,7 @@ export function createApiServer(
       });
     }
     const isVoice = Boolean(req.body?.isVoice);
-    const { reply, tokensUsed } = await ai.generateReply(
+    const { reply, bubbles, tokensUsed } = await ai.generateReply(
       persona,
       history,
       message,
@@ -503,6 +503,7 @@ export function createApiServer(
 
     res.json({
       reply,
+      bubbles,
       tokensUsed: actualTokensUsed,
       tokenBalance,
       bondPoints,

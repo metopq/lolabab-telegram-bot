@@ -1055,7 +1055,7 @@ export function createTelegramBot(
         await ctx.replyWithChatAction('typing').catch(() => {});
       }
 
-      const { reply, tokensUsed } = await ai.generateReply(
+      const { reply, bubbles, tokensUsed } = await ai.generateReply(
         persona,
         history,
         text,
@@ -1070,7 +1070,13 @@ export function createTelegramBot(
       db.recordMessage(ctx.from.id, persona.id, 'user', text);
       db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
 
-      await ctx.reply(reply);
+      const partsToSend = bubbles && bubbles.length > 0 ? bubbles : [reply];
+      await ctx.reply(partsToSend[0]);
+      for (let i = 1; i < partsToSend.length; i++) {
+        await ctx.replyWithChatAction('typing').catch(() => {});
+        await new Promise((r) => setTimeout(r, 700 + Math.floor(Math.random() * 500)));
+        await ctx.reply(partsToSend[i]);
+      }
     } catch (err) {
       console.error('[Bot] Text reply error:', err);
       await ctx.reply(`Wait say that again ${ctx.from.first_name}? 👀`).catch(() => {});

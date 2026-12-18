@@ -15,6 +15,7 @@ export const SUPPORTED_LANGUAGES: Record<string, string> = {
 
 export interface AiReplyResult {
   reply: string;
+  bubbles?: string[];
   tokensUsed: number;
 }
 
@@ -150,7 +151,7 @@ export class AiPersonaService {
         : '';
 
     const styleHint = this.learnUserTextingStyle(history, userMessage);
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Have strong attitude and high standards—make them impress you instead of using cheap flirty words. Keep it short (1 sentence, max 14 words).`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Have strong attitude and high standards—argue playfully when you disagree. You may split into 2-3 short separate texts using || when you have an afterthought (max 12 words per bubble).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -287,12 +288,13 @@ export class AiPersonaService {
     const deBotted = /\b(i am an? (ai|bot|language model)|i'm an? (ai|bot|language model)|as an ai)\b/i.test(rawReply)
       ? `lol what? im literally just chilling on my phone rn`
       : rawReply;
-    const finalReply = this.clampToShortReply(deBotted, 16);
+    const bubbles = this.splitIntoHumanBubbles(deBotted);
+    const finalReply = bubbles.join(' ');
 
     // 40 tokens per message
     const tokensUsed = 40;
 
-    return { reply: finalReply, tokensUsed };
+    return { reply: finalReply, bubbles, tokensUsed };
   }
 
   private async callOpenAiCompatibleProvider(
@@ -736,6 +738,23 @@ export class AiPersonaService {
       }
     }
     throw lastErr;
+  }
+
+  splitIntoHumanBubbles(text: string): string[] {
+    const rawParts = text
+      .split(/\s*\|\|\s*|\n+/)
+      .map((s) => this.clampToShortReply(s, 14))
+      .filter((s) => s.length > 0);
+    if (rawParts.length >= 2) {
+      return rawParts.slice(0, 3);
+    }
+    const clamped = this.clampToShortReply(text, 22);
+    // Occasionally split two distinct short sentences into 2 natural bubbles
+    const sentences = clamped.match(/[^.!?]+[.!?]+/g);
+    if (sentences && sentences.length >= 2 && sentences[0].trim().split(' ').length <= 10) {
+      return sentences.slice(0, 3).map((s) => s.trim()).filter(Boolean);
+    }
+    return [clamped];
   }
 
   clampToShortReply(text: string, maxWords = 24): string {

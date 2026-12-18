@@ -1447,7 +1447,11 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
       }),
     });
     document.getElementById(typingId)?.remove();
-    appendAssistantBubble(res.reply);
+    const bubbles = Array.isArray(res.bubbles) && res.bubbles.length ? res.bubbles : [res.reply];
+    appendAssistantBubble(bubbles[0]);
+    for (let i = 1; i < bubbles.length; i++) {
+      setTimeout(() => appendAssistantBubble(bubbles[i]), i * 650);
+    }
     updateQuotaUI(res.tokenBalance);
   } catch (err) {
     document.getElementById(typingId)?.remove();
