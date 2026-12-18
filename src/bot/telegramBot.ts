@@ -1233,24 +1233,59 @@ export function createTelegramBot(
       const memories = db.getAllUserMemories(ctx.from.id, 30).map((m) => m.fact);
       const bondPoints = db.incrementBond(ctx.from.id, persona.id, 5);
       const history = db.getRecentMessages(ctx.from.id, persona.id, 20);
-      const stickerPrompt = `[User sent a Telegram sticker: ${emoji} (pack: "${setName}"). React with genuine humor, teasing, or playful banter like a real person!]`;
+      const sticker = ctx.message.sticker;
+      const visualFileId =
+        !sticker.is_animated && !sticker.is_video
+          ? sticker.file_id
+          : sticker.thumbnail?.file_id;
 
-      const { reply, tokensUsed } = await ai.generateReply(
-        persona,
-        history,
-        stickerPrompt,
-        ctx.from.first_name,
-        user.language || 'en',
-        memories,
-        bondPoints,
-        user.persona_mood || 'playful'
-      );
+      let replyText = '';
+      if (visualFileId) {
+        try {
+          const file = await ctx.api.getFile(visualFileId);
+          const fileUrl = `https://api.telegram.org/file/bot${config.token}/${file.file_path}`;
+          const imgRes = await fetch(fileUrl);
+          const buf = await imgRes.arrayBuffer();
+          const base64 = Buffer.from(buf).toString('base64');
+          const mimeType = file.file_path?.endsWith('.jpg') ? 'image/jpeg' : 'image/webp';
+          const visionRes = await ai.generateReplyFromImage(
+            persona,
+            history,
+            base64,
+            mimeType,
+            `This is a Telegram sticker (${emoji} from "${setName}"). React with genuine humor to what you actually see in this sticker!`,
+            ctx.from.first_name,
+            user.language || 'en',
+            memories,
+            bondPoints,
+            user.persona_mood || 'playful'
+          );
+          replyText = visionRes.reply;
+        } catch (visionErr) {
+          console.warn('[Bot] Sticker vision fallback to text:', visionErr);
+        }
+      }
 
-      db.deductTokens(ctx.from.id, tokensUsed);
+      if (!replyText) {
+        const stickerPrompt = `[User sent a Telegram sticker: ${emoji} (pack: "${setName}"). React with genuine humor, teasing, or playful banter like a real person!]`;
+        const textRes = await ai.generateReply(
+          persona,
+          history,
+          stickerPrompt,
+          ctx.from.first_name,
+          user.language || 'en',
+          memories,
+          bondPoints,
+          user.persona_mood || 'playful'
+        );
+        replyText = textRes.reply;
+      }
+
+      db.deductTokens(ctx.from.id, 40);
       db.recordMessage(ctx.from.id, persona.id, 'user', `[Sticker ${emoji}]`);
-      db.recordMessage(ctx.from.id, persona.id, 'assistant', reply);
+      db.recordMessage(ctx.from.id, persona.id, 'assistant', replyText);
 
-      await ctx.reply(reply);
+      await ctx.reply(replyText);
     } catch (err) {
       console.error('[Bot] Sticker error:', err);
       await ctx.reply(`lmao okay ${emoji}`).catch(() => {});
