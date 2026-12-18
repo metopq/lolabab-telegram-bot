@@ -1,5 +1,6 @@
 const SEVERE_BLOCKED_PATTERNS: RegExp[] = [
   /\b(underage|minor|child\s+porn|loli|shota)\b/i,
+  /\b(rape|raping|rapist|molest|sexual\s+assault|force\s+(you|her|u)\s+to)\b/i,
 ];
 
 const SELF_HARM_PATTERNS: RegExp[] = [
