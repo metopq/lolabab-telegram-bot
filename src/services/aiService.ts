@@ -126,12 +126,19 @@ export class AiPersonaService {
     const langName = SUPPORTED_LANGUAGES[language] || 'English';
     const bondStage =
       bondPoints >= 150
-        ? 'Deeply close & affectionate'
-        : bondPoints >= 60
-        ? 'Warm, comfortable & flirty'
-        : bondPoints >= 20
-        ? 'Playful & interested'
-        : 'Fresh new match';
+        ? 'Deeply close & affectionate (earned)'
+        : bondPoints >= 80
+        ? 'Warm & impressed (ready to say yes if they ask nicely)'
+        : bondPoints >= 35
+        ? 'Slightly interested but still guarded'
+        : 'Selfish, unimpressed & hard to get (dont care yet)';
+    const isRude = /\b(shut up|stupid|idiot|asshole|bitch|whore|slut|hoe|skank|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(
+      userMessage
+    );
+    const bondBehaviorHint =
+      bondPoints >= 80 && !isRude
+        ? `\nRELATIONSHIP: ${userName} has been genuinely nice and earned your trust. If they ask you to be their gf/bf nicely, you can say okay.`
+        : `\nRELATIONSHIP: Be selfish and unimpressed right now—act like you don't care. If they ask "do u love me" or "i love u", say no and tell them to impress you first.`;
     const memoryBlock = memories.length
       ? `\nThings you remember about ${userName} (reference naturally when relevant, never list them):\n- ${memories.join('\n- ')}`
       : '';
@@ -143,9 +150,6 @@ export class AiPersonaService {
     const dryHint = isDryReply
       ? `\nThe user sent a super short reply ("${userMessage.trim()}"). React casually like a real friend (tease or pivot naturally) without sounding robotic.`
       : '';
-    const isRude = /\b(shut up|stupid|idiot|asshole|bitch|whore|slut|hoe|skank|ugly|annoying|trash|useless|fuck off|hate u|hate you|stfu|loser|dumb)\b/i.test(
-      userMessage
-    );
     const emotionHint =
       mood === 'angry' || isRude
         ? `\nEMOTION: You are genuinely pissed off / annoyed right now. Reply with sharp attitude, sarcasm, or cold anger like a real mad girlfriend/boyfriend. Do NOT be polite or sweet.`
@@ -155,7 +159,7 @@ export class AiPersonaService {
     const learnedHint = learnedPhrases.length
       ? `\nFresh Reddit/human texting vibes (for tone inspiration only, never copy verbatim): ${learnedPhrases.join(' | ')}`
       : '';
-    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${memoryBlock}${styleHint}${learnedHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
+    const systemInstruction = `${persona.systemPrompt}\nThe user's name is ${userName} (use it rarely, like a real person). Mood: ${mood}. Bond: ${bondStage}.${bondBehaviorHint}${memoryBlock}${styleHint}${learnedHint}${dryHint}${emotionHint}\nCRITICAL: Reply ONLY in ${langName}. NEVER say you are a bot, AI, or language model. Never use * asterisks. Use natural humor and wit, and keep it as short as possible (1 short sentence, max 14 words).`;
 
     if (!this.isLiveAiEnabled) {
       const reply = this.generateSmartFallbackReply(persona, history, userMessage, userName);
@@ -163,7 +167,10 @@ export class AiPersonaService {
     }
 
     const cleanHistory = history.filter(
-      (msg) => !/\b(kill myself|suicide|end my life|want to die|wanna die|hurt myself)\b/i.test(msg.content)
+      (msg) =>
+        !/\b(kill myself|suicide|end my life|want to die|wanna die|hurt myself|rape|raping|i['’]?m not going to (continue|keep)|sorry,?\s+but i['’]?m not going to)\b/i.test(
+          msg.content
+        )
     );
     const contents = [
       ...cleanHistory.map((msg) => ({
@@ -279,7 +286,7 @@ export class AiPersonaService {
     }
 
     const safety = checkMessageSafety(text);
-    const isRefusal = /\b(i['’]?m sorry,?\s+but i can['’]?t|i cannot help with that|i can['’]?t assist with that|cannot fulfill|as an ai)\b/i.test(
+    const isRefusal = /\b(i['’]?m not going to (continue|keep)|sorry,?\s+but i['’]?m not going to|i['’]?m sorry,?\s+but i can['’]?t|i cannot help with that|i can['’]?t assist with that|cannot fulfill|as an ai)\b/i.test(
       text
     );
     if (isRefusal) {
@@ -909,13 +916,13 @@ export class AiPersonaService {
       return `i'm ${persona.name}, ${persona.age}, from ${persona.city}. mostly into ${persona.interests.slice(0, 2).join(' and ').toLowerCase()}.`;
     }
 
-    if (/\b(love|llove|miss|cute|pretty|hot|sexy|sex|kiss|bed|horny|naughty)\b/.test(lower)) {
+    if (/\b(love|lov eme|llove|miss|cute|pretty|hot|sexy|sex|kiss|bed|horny|naughty|my gf|girlfriend)\b/.test(lower)) {
       return this.pickNonRepeating(
         [
           'no lol why would i? impress me first',
+          'lmao i don’t even care like that yet',
           'slow down, you haven’t earned that yet',
-          'bold of u to assume that tbh',
-          'haha keep trying, maybe one day you’ll impress me',
+          'keep dreaming, impress me first lol',
         ],
         history
       );
