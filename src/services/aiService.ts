@@ -177,9 +177,7 @@ export class AiPersonaService {
     const modelsToTry = Array.from(
       new Set([
         this.model,
-        'gemini-3.5-flash-lite',
         'gemini-3.5-flash',
-        'gemini-3.8-flash',
       ])
     );
 
@@ -209,18 +207,25 @@ export class AiPersonaService {
       for (const modelName of modelsToTry) {
         try {
           const isLite = modelName.includes('lite');
-          const response = await this.callGeminiWithRetry(async () =>
-            gClient.models.generateContent({
-              model: modelName,
-              contents,
-              config: {
-                systemInstruction,
-                temperature: 0.9,
-                maxOutputTokens: 200,
-                ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
-              },
-            })
-          );
+          const response = await Promise.race([
+            this.callGeminiWithRetry(
+              async () =>
+                gClient.models.generateContent({
+                  model: modelName,
+                  contents,
+                  config: {
+                    systemInstruction,
+                    temperature: 0.9,
+                    maxOutputTokens: 200,
+                    ...(isLite ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+                  },
+                }),
+              this.compatProviders.length > 0 ? 0 : 1
+            ),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`${modelName} timeout`)), 3500)
+            ),
+          ]);
           const parts = response.candidates?.[0]?.content?.parts ?? [];
           const nonThoughtText = parts
             .filter((p) => !(p as { thought?: boolean }).thought && typeof p.text === 'string')
